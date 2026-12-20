@@ -9,16 +9,16 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-enum { YCC_TK_READ, YCC_TK_EDIT, YCC_TK_SEARCH, YCC_TK_EXECUTE, YCC_TK_FETCH, YCC_TK_OTHER, YCC_TK_LIST, YCC_TK_AGENT, YCC_TK_COUNT };
-enum { YCC_TASK_PENDING, YCC_TASK_RUNNING, YCC_TASK_DONE, YCC_TASK_FAILED, YCC_TASK_SKIPPED };   /* an item's status */
+enum { YA_TK_READ, YA_TK_EDIT, YA_TK_SEARCH, YA_TK_EXECUTE, YA_TK_FETCH, YA_TK_OTHER, YA_TK_LIST, YA_TK_AGENT, YA_TK_COUNT };
+enum { YA_TASK_PENDING, YA_TASK_RUNNING, YA_TASK_DONE, YA_TASK_FAILED, YA_TASK_SKIPPED };   /* an item's status */
 
-#define YCC_ROW_TEXT 256   /* a row's words at most (cut on a character) */
+#define YA_ROW_TEXT 256   /* a row's words at most (cut on a character) */
 
 typedef struct {
     int kind;                    /* YCC_TK_* */
     const char *verb;            /* the string id of its verb ("chat-tool-read-done"), NULL none (a finished command; the agent's own words) */
-    char arg[YCC_ROW_TEXT];      /* what it works on; or the agent's own title when the title is not "Tool: object" / "$ command" */
-    char about[YCC_ROW_TEXT];    /* the detail's words for it (a command's description): shown instead of verb and arg */
+    char arg[YA_ROW_TEXT];      /* what it works on; or the agent's own title when the title is not "Tool: object" / "$ command" */
+    char about[YA_ROW_TEXT];    /* the detail's words for it (a command's description): shown instead of verb and arg */
     bool shimmer;                /* running: the sweep over its words */
     int mark;                    /* 0 none, 1 running, 2 done, 3 failed */
     int steps;                   /* a sub-agent's tool calls so far */
@@ -30,16 +30,16 @@ typedef struct {
     long read_from, read_to;     /* a read of part of a file: its lines (1 based), 0 the whole */
     long found;                  /* a search's files found, -1 not said */
     int code;                    /* a fetch's status, 0 not said */
-} ycc_tool_row;
+} ya_tool_row;
 
 /* the kind from an item's text (its first line, to a tab: the ACP kind) */
-int ycc_tool_kind(const char *text, size_t n);
-const char *ycc_tool_kind_name(int kind);   /* "read" ... */
+int ya_tool_kind(const char *text, size_t n);
+const char *ya_tool_kind_name(int kind);   /* "read" ... */
 /* the row of a tool item: its text (the kind), title (the driver's), status, detail (JSON, may be NULL) */
-void ycc_tool_row_of(const char *text, size_t text_n, const char *title, int status, const char *detail, ycc_tool_row *out);
+void ya_tool_row_of(const char *text, size_t text_n, const char *title, int status, const char *detail, ya_tool_row *out);
 
 /* a run's row once none of it runs: the string id of each kind's phrase ("chat-tools-read" = "Read {n} files"), in the
  * sentence's order, and the kind it did most (its icon) */
-const char *ycc_tools_phrase(int kind);
-extern const int ycc_tools_order[YCC_TK_COUNT];
+const char *ya_tools_phrase(int kind);
+extern const int ya_tools_order[YA_TK_COUNT];
 #endif

@@ -4,17 +4,17 @@
 #include <string.h>
 #include <yyjson.h>
 
-static const char *const KIND_NAMES[YCC_TK_COUNT] = { "read", "edit", "search", "execute", "fetch", "other", "list", "agent" };
+static const char *const KIND_NAMES[YA_TK_COUNT] = { "read", "edit", "search", "execute", "fetch", "other", "list", "agent" };
 
-const char *ycc_tool_kind_name(int kind) { return kind >= 0 && kind < YCC_TK_COUNT ? KIND_NAMES[kind] : "other"; }
+const char *ya_tool_kind_name(int kind) { return kind >= 0 && kind < YA_TK_COUNT ? KIND_NAMES[kind] : "other"; }
 
-int ycc_tool_kind(const char *text, size_t n) {
-    if (!text || !n) return YCC_TK_OTHER;
+int ya_tool_kind(const char *text, size_t n) {
+    if (!text || !n) return YA_TK_OTHER;
     size_t kn = 0;
     while (kn < n && text[kn] != '\t' && text[kn] != '\n') kn++;
-    for (int k = 0; k < YCC_TK_COUNT; k++) if (strlen(KIND_NAMES[k]) == kn && !memcmp(text, KIND_NAMES[k], kn)) return k;
-    if ((kn == 6 && !memcmp(text, "delete", 6)) || (kn == 4 && !memcmp(text, "move", 4))) return YCC_TK_EDIT;
-    return YCC_TK_OTHER;
+    for (int k = 0; k < YA_TK_COUNT; k++) if (strlen(KIND_NAMES[k]) == kn && !memcmp(text, KIND_NAMES[k], kn)) return k;
+    if ((kn == 6 && !memcmp(text, "delete", 6)) || (kn == 4 && !memcmp(text, "move", 4))) return YA_TK_EDIT;
+    return YA_TK_OTHER;
 }
 
 /* what a title says the tool works on: "$ make" -> "make", "Read: a.c" (one word, a colon) -> "a.c"; NULL any other */
@@ -32,7 +32,7 @@ static void first_line(char *out, size_t cap, const char *s, size_t n) {
     yb_snprintf(out, cap, "%.*s", (int)(m < cap ? m : cap - 1), s);
 }
 
-static void from_detail(const char *detail, ycc_tool_row *r) {
+static void from_detail(const char *detail, ya_tool_row *r) {
     yyjson_doc *doc = detail && *detail ? yyjson_read(detail, strlen(detail), 0) : NULL;
     yyjson_val *d = yyjson_doc_get_root(doc);
     if (!yyjson_is_obj(d)) { yyjson_doc_free(doc); return; }
@@ -61,37 +61,37 @@ static void from_detail(const char *detail, ycc_tool_row *r) {
     yyjson_doc_free(doc);
 }
 
-void ycc_tool_row_of(const char *text, size_t text_n, const char *title, int status, const char *detail, ycc_tool_row *r) {
-    static const char *const now_ids[YCC_TK_COUNT] = { "chat-tool-read-now", "chat-tool-edit-now", "chat-tool-search-now", "chat-tool-execute-now",
+void ya_tool_row_of(const char *text, size_t text_n, const char *title, int status, const char *detail, ya_tool_row *r) {
+    static const char *const now_ids[YA_TK_COUNT] = { "chat-tool-read-now", "chat-tool-edit-now", "chat-tool-search-now", "chat-tool-execute-now",
                                                        "chat-tool-fetch-now", "chat-tool-other-now", "chat-tool-list-now", "chat-tool-agent-now" };
-    static const char *const done_ids[YCC_TK_COUNT] = { "chat-tool-read-done", "chat-tool-edit-done", "chat-tool-search-done", NULL,
+    static const char *const done_ids[YA_TK_COUNT] = { "chat-tool-read-done", "chat-tool-edit-done", "chat-tool-search-done", NULL,
                                                         "chat-tool-fetch-done", "chat-tool-other-done", "chat-tool-list-done", "chat-tool-agent-done" };
     memset(r, 0, sizeof *r);
     r->exit = -1;
     r->ms = -1;
     r->found = -1;
-    int kind = ycc_tool_kind(text, text_n);
+    int kind = ya_tool_kind(text, text_n);
     const char *src = title && *title ? title : "";
     const char *obj = *src ? title_object(src) : NULL;
-    if (kind == YCC_TK_OTHER && *src) obj = src;   /* "server: tool", a tool's own name: all of it is what was called */
-    bool running = status == YCC_TASK_RUNNING || status == YCC_TASK_PENDING, failed = status == YCC_TASK_FAILED;
+    if (kind == YA_TK_OTHER && *src) obj = src;   /* "server: tool", a tool's own name: all of it is what was called */
+    bool running = status == YA_TASK_RUNNING || status == YA_TASK_PENDING, failed = status == YA_TASK_FAILED;
     r->kind = kind;
-    r->mark = running ? 1 : failed ? 3 : status == YCC_TASK_DONE ? 2 : 0;
-    r->shimmer = status == YCC_TASK_RUNNING;
+    r->mark = running ? 1 : failed ? 3 : status == YA_TASK_DONE ? 2 : 0;
+    r->shimmer = status == YA_TASK_RUNNING;
     if (!*src) r->verb = running ? now_ids[kind] : done_ids[kind] ? done_ids[kind] : now_ids[kind];
     else if (!obj) first_line(r->arg, sizeof r->arg, src, strlen(src));   /* the agent's own words */
     else {
-        r->verb = running ? now_ids[kind] : kind == YCC_TK_EXECUTE ? (failed ? "chat-tool-execute-failed" : NULL) : done_ids[kind];
+        r->verb = running ? now_ids[kind] : kind == YA_TK_EXECUTE ? (failed ? "chat-tool-execute-failed" : NULL) : done_ids[kind];
         first_line(r->arg, sizeof r->arg, obj, strlen(obj));
     }
-    if (kind == YCC_TK_AGENT && text) {   /* a sub-agent's steps: the lines after the kind */
+    if (kind == YA_TK_AGENT && text) {   /* a sub-agent's steps: the lines after the kind */
         const char *nl = memchr(text, '\n', text_n);
         if (nl) { r->steps = 1; for (const char *q = nl + 1; q < text + text_n; q++) r->steps += *q == '\n'; }
     }
     from_detail(detail, r);
 }
 
-static const char *const PHRASES[YCC_TK_COUNT] = { "chat-tools-read", "chat-tools-edit", "chat-tools-search", "chat-tools-execute",
+static const char *const PHRASES[YA_TK_COUNT] = { "chat-tools-read", "chat-tools-edit", "chat-tools-search", "chat-tools-execute",
                                                    "chat-tools-fetch", "chat-tools-other", "chat-tools-list", "chat-tools-agent" };
-const char *ycc_tools_phrase(int kind) { return kind >= 0 && kind < YCC_TK_COUNT ? PHRASES[kind] : PHRASES[YCC_TK_OTHER]; }
-const int ycc_tools_order[YCC_TK_COUNT] = { YCC_TK_READ, YCC_TK_LIST, YCC_TK_SEARCH, YCC_TK_EDIT, YCC_TK_EXECUTE, YCC_TK_FETCH, YCC_TK_AGENT, YCC_TK_OTHER };
+const char *ya_tools_phrase(int kind) { return kind >= 0 && kind < YA_TK_COUNT ? PHRASES[kind] : PHRASES[YA_TK_OTHER]; }
+const int ya_tools_order[YA_TK_COUNT] = { YA_TK_READ, YA_TK_LIST, YA_TK_SEARCH, YA_TK_EDIT, YA_TK_EXECUTE, YA_TK_FETCH, YA_TK_AGENT, YA_TK_OTHER };
