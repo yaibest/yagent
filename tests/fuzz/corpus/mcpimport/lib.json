@@ -1,0 +1,1 @@
+{"servers":[{"name":"echo","transport":"stdio","command":"python3","args":["-m","x"],"env":{"TOKEN":"${HOME}"},"enabled":true},{"name":"web","transport":"http","url":"https://x/mcp","headers":{"Authorization":"Bearer k"}}]}

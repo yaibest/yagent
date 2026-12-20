@@ -1,0 +1,9 @@
+{"jsonrpc"promptCapabilities": {"image": true}}}}
+{"jsonrpc": 
+"2.0", "id": 2, "result": {"sessionId": "s1", "configOptions": [{"id": "modpath": "x"}, "locations": [{"path": "/tmp/x"}]}}": [{‹èûãó›≈ﬂ"/tmp/x"}]}}}
+{"jsonrpc": "2.0", "id": 7, "method": "session/request_per": {"sessionId": "ess", "priority": "high"}, {"conteíã›≈ﬂ›ù”, "status":  x"}, "options": [{"optionId": "allow", "name": "Allow once", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "!eject_once"}]}}
+
+  
+not json
+[1
+2],{"partial":

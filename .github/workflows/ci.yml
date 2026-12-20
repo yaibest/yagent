@@ -1,0 +1,26 @@
+# Each push and pull request: YAgent alone (ybase and its dependencies from deps.lock), built and its unit tests run
+# with ASan and UBSan on macOS and Linux, its rules and fuzz seeds checked.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake libx11-dev clang
+      - run: tools/fetch-deps.sh
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DYAGENT_ASAN=ON
+      - run: cmake --build build -j4
+      - run: build/yagent_unit
+      - run: tools/check-deps.sh
+      - run: tools/fuzz.sh replay

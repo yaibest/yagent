@@ -1,0 +1,3 @@
+# YAgent's dependencies when it is built alone (its CI, its own development); in an application the application's
+# copies are used. ybase at this commit; ybase's own deps.lock gives the C libraries.
+ybase https://github.com/yaibest/ybase.git 625d6c2473387dd80998a02b8894405684ad6414

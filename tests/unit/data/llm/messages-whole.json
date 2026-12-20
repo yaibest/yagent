@@ -1,0 +1,1 @@
+{"id":"m","type":"message","content":[{"type":"text","text":"whole"},{"type":"tool_use","id":"t1","name":"ls","input":{"d":"."}}],"stop_reason":"tool_use","usage":{"input_tokens":4,"output_tokens":5}}

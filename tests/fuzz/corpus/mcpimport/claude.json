@@ -1,0 +1,1 @@
+{"mcpServers":{"fs":{"type":"stdio","command":"npx","args":["-y","fs"]}},"projects":{"/p":{"mcpServers":{"gh":{"type":"http","url":"https://api.github.com/mcp","headers":{"X":"1"}}}}}}

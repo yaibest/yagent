@@ -1,0 +1,7 @@
+model = "x"
+[mcp_servers.docs]
+command = "npx"
+[mcp_servers.docs.env]
+A = "1"
+[mcp_servers."my server"]
+[[mcp_servers.arr]]

@@ -1,0 +1,12 @@
+{"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": true, "promptCapabilities": {"image": true}}}}
+{"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "s1", "configOptions": [{"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "ask", "options": [{"value": "ask", "name": "Ask"}, {"value": "auto", "name": "Auto"}]}, {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "s", "options": [{"value": "s", "name": "S"}, {"value": "l", "name": "L"}]}], "modes": {"currentModeId": "ask", "availableModes": [{"id": "ask", "name": "Ask"}]}}}
+{"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "init", "description": "x"}]}}}
+{"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking "}}}}
+{"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {"sessionUpdate": "plan", "entries": [{"content": "a", "status": "in_progress", "priority": "high"}, {"content": "b", "status": "pending", "priority": "low"}]}}}
+{"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "write: x", "kind": "edit", "status": "pending", "rawInput": {"path": "x"}, "locations": [{"path": "/tmp/x"}]}}}
+{"jsonrpc": "2.0", "id": 7, "method": "session/request_permission", "params": {"sessionId": "s1", "toolCall": {"toolCallId": "t1", "title": "write: x"}, "options": [{"optionId": "allow", "name": "Allow once", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}
+
+  
+not json
+[1,2]
+{"partial":

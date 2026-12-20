@@ -1,0 +1,4 @@
+build*/
+tmp/
+tools/zig-*
+.DS_Store

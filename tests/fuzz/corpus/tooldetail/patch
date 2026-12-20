@@ -1,0 +1,1 @@
+{"filePath":"/w/a.c","structuredPatch":[{"oldStart":1,"oldLines":2,"newStart":1,"newLines":2,"lines":[" a","-b","+c"]}]}

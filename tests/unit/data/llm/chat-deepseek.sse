@@ -1,0 +1,12 @@
+data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"think "}}]}
+
+data: {"choices":[{"index":0,"delta":{"reasoning_content":"more"}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"answer"}}]}
+
+: keep-alive
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":5,"completion_tokens":9,"prompt_cache_hit_tokens":3,"completion_tokens_details":{"reasoning_tokens":6}}}
+
+data: [DONE]
+
