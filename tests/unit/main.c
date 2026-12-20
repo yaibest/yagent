@@ -30,6 +30,7 @@ static bool only(const char *name) {
 int main(void) {
             RUN(test_acp_meta);
     RUN(test_llm);
+    RUN(test_run);
     RUN(test_mcplib);
     RUN(test_modelmeta);
     RUN(test_tooldetail);

@@ -146,3 +146,11 @@ char *ya_llm_error_text(const char *body, size_t n) {
     yyjson_doc_free(doc);
     return out;
 }
+
+struct yyjson_mut_val *ya_llm_schema(struct yyjson_mut_doc *d, const char *json) {
+    yyjson_doc *in = json ? yyjson_read(json, strlen(json), 0) : NULL;
+    yyjson_val *root = yyjson_doc_get_root(in);
+    yyjson_mut_val *v = yyjson_is_obj(root) ? yyjson_val_mut_copy(d, root) : NULL;
+    yyjson_doc_free(in);
+    return v ? v : yyjson_mut_obj(d);
+}

@@ -42,7 +42,12 @@ typedef struct {
 } ya_llm_event;
 typedef void (*ya_llm_fn)(void *u, const ya_llm_event *e);
 
-typedef struct { const char *role, *content; } ya_llm_msg;   /* "user", "assistant" (tool roles: later, AP11) */
+/* a tool call the model made (an assistant message's): its id, the tool's name, the arguments as JSON text */
+typedef struct { const char *id, *name, *args; } ya_llm_call;
+/* "user", "assistant" (its text, and the calls it asked for), "tool" (a call's result: call_id, the result in content) */
+typedef struct { const char *role, *content; const ya_llm_call *calls; int ncalls; const char *call_id; } ya_llm_msg;
+/* a tool the model may call: its name, what it does, its arguments' JSON Schema (an object's text) */
+typedef struct { const char *name, *description, *schema; } ya_llm_tool;
 
 enum { YA_LLM_THINK_DEFAULT, YA_LLM_THINK_OFF };   /* reasoning: as the model does, or off (or its lowest when it cannot be off) */
 
@@ -65,6 +70,8 @@ typedef struct {
     const char *system;                /* NULL: none */
     const ya_llm_msg *msgs;
     int nmsgs;
+    const ya_llm_tool *tools;          /* NULL / 0: none (a text task's) */
+    int ntools;
     int max_tokens;                    /* required */
     int think;                         /* YA_LLM_THINK_* */
     float temperature;                 /* < 0: not sent */
@@ -87,6 +94,10 @@ typedef struct {
     bool have_finish;
 } ya_llm_dec;
 
+/* a JSON object's text into d (a tool's schema, a call's arguments): parsed and copied; an empty object when it is not
+ * one (NULL, broken, another type) */
+struct yyjson_mut_doc;
+struct yyjson_mut_val *ya_llm_schema(struct yyjson_mut_doc *d, const char *json);
 /* the body of a request (malloc'd JSON, *n its bytes) */
 char *ya_llm_chat_body(const ya_llm_req *r, const ya_llm_quirks *q, size_t *n);
 char *ya_llm_messages_body(const ya_llm_req *r, const ya_llm_quirks *q, size_t *n);

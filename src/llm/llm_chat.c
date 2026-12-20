@@ -15,12 +15,39 @@ char *ya_llm_chat_body(const ya_llm_req *r, const ya_llm_quirks *q, size_t *n) {
         yyjson_mut_arr_append(msgs, m);
     }
     for (int i = 0; i < r->nmsgs; i++) {
+        const ya_llm_msg *x = &r->msgs[i];
         yyjson_mut_val *m = yyjson_mut_obj(d);
-        yyjson_mut_obj_add_str(d, m, "role", r->msgs[i].role ? r->msgs[i].role : "user");
-        yyjson_mut_obj_add_str(d, m, "content", r->msgs[i].content ? r->msgs[i].content : "");
+        yyjson_mut_obj_add_str(d, m, "role", x->role ? x->role : "user");
+        if (x->ncalls > 0 && (!x->content || !*x->content)) yyjson_mut_obj_add_null(d, m, "content");   /* (calls alone: no text) */
+        else yyjson_mut_obj_add_str(d, m, "content", x->content ? x->content : "");
+        if (x->call_id) yyjson_mut_obj_add_str(d, m, "tool_call_id", x->call_id);   /* a tool's result */
+        if (x->ncalls > 0) {   /* AP11: the calls the model asked for, as it gave them */
+            yyjson_mut_val *calls = yyjson_mut_arr(d);
+            for (int k = 0; k < x->ncalls; k++) {
+                yyjson_mut_val *c = yyjson_mut_arr_add_obj(d, calls), *f = yyjson_mut_obj(d);
+                yyjson_mut_obj_add_str(d, c, "id", x->calls[k].id ? x->calls[k].id : "");
+                yyjson_mut_obj_add_str(d, c, "type", "function");
+                yyjson_mut_obj_add_str(d, f, "name", x->calls[k].name ? x->calls[k].name : "");
+                yyjson_mut_obj_add_str(d, f, "arguments", x->calls[k].args ? x->calls[k].args : "{}");
+                yyjson_mut_obj_add_val(d, c, "function", f);
+            }
+            yyjson_mut_obj_add_val(d, m, "tool_calls", calls);
+        }
         yyjson_mut_arr_append(msgs, m);
     }
     yyjson_mut_obj_add_val(d, o, "messages", msgs);
+    if (r->ntools > 0) {   /* AP11: the tools it may call */
+        yyjson_mut_val *tools = yyjson_mut_arr(d);
+        for (int k = 0; k < r->ntools; k++) {
+            yyjson_mut_val *x = yyjson_mut_arr_add_obj(d, tools), *f = yyjson_mut_obj(d);
+            yyjson_mut_obj_add_str(d, x, "type", "function");
+            yyjson_mut_obj_add_str(d, f, "name", r->tools[k].name ? r->tools[k].name : "");
+            if (r->tools[k].description) yyjson_mut_obj_add_str(d, f, "description", r->tools[k].description);
+            yyjson_mut_obj_add_val(d, f, "parameters", ya_llm_schema(d, r->tools[k].schema));
+            yyjson_mut_obj_add_val(d, x, "function", f);
+        }
+        yyjson_mut_obj_add_val(d, o, "tools", tools);
+    }
     yyjson_mut_obj_add_bool(d, o, "stream", true);
     if (!q->no_stream_options) {
         yyjson_mut_val *so = yyjson_mut_obj(d);

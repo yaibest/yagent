@@ -2,6 +2,19 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.3.0 (2026-12-21)
+
+- `run/run.h`: an agent's run on a model asked directly (ycode's `docs/design/agent/agent-loop.md`, AP11's first
+  step): the tool calling loop with approval. The program's tools (`ya_run_tool`: a name, a description, a schema, a
+  policy `YA_TOOL_AUTO` / `_ASK` / `_DENY`, how it runs); the model's calls taken one at a time in its order (an
+  unknown tool or arguments that are not an object answered with an error, a denied one refused, an asked one waiting
+  for `ya_run_answer`), the results back (`ya_run_tool_done`), the model asked again; limits on the steps, a result's
+  bytes (cut, said) and the history's (`YA_RUN_E_CONTEXT`); cancel, and a free from inside its own callback. Unit
+  tests on a scripted model; `fuzz_run` feeds any bytes as the model's answers through the decoder.
+- `llm/llm.h`: a request's `tools` (`ya_llm_tool`), an assistant message's `calls` (`ya_llm_call`), a tool's result
+  (`role` "tool", `call_id`), encoded for Chat Completions and Anthropic Messages (results that follow each other in
+  one user message there); `ya_llm_schema`. A request without them is encoded as before, byte for byte.
+
 ## 0.2.0 (2026-12-21)
 
 - `drv/driver.h`: the agent drivers (`YA_DRIVER_ACP`, `_CLAUDE`, `_CODEX`, `_PI`: ACP, Claude Code's stream JSON, Codex's

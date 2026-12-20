@@ -5,7 +5,7 @@ The agent core of ycode: plain C99, no UI library, Apache-2.0. Built on [ybase](
 | Target | What |
 |---|---|
 | `yagent_present` | `present/toolrow.h`: what a client shows of a tool call (its verb, its object, its counts). Pure: a phone builds only this |
-| `yagent` | `llm/`: OpenAI Chat Completions and Anthropic Messages, streamed (SSE) or whole, tool calls, usage, the providers' quirks. `rpc/`: JSON-RPC over a child process's stdio (ACP and the others), JSON lines. `mcp/`: the MCP servers' library (parse, write, the CLIs' own files). `tool/`: a tool call's detail (diffs, files, hits) and ACP's `_meta` by meaning. `model/`: the models' metadata (context, efforts, tiers). `drv/`: the agent drivers (ACP, Claude Code, Codex, pi) behind `ya_driver`, all they need of the program in `ya_host` |
+| `yagent` | `llm/`: OpenAI Chat Completions and Anthropic Messages, streamed (SSE) or whole, tool calls, usage, the providers' quirks. `rpc/`: JSON-RPC over a child process's stdio (ACP and the others), JSON lines. `mcp/`: the MCP servers' library (parse, write, the CLIs' own files). `tool/`: a tool call's detail (diffs, files, hits) and ACP's `_meta` by meaning. `model/`: the models' metadata (context, efforts, tiers). `drv/`: the agent drivers (ACP, Claude Code, Codex, pi) behind `ya_driver`, all they need of the program in `ya_host`. `run/`: an agent of its own on a model asked directly, the tool calling loop with approval |
 
 Names are `ya_` / `YA_`; includes are `"llm/llm.h"`, `"rpc/acp.h"` …. Words for people are ids (`YB_T("core-llm-auth")`)
 the program's client translates; the ids are listed in `docs/ids.md`.
