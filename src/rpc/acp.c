@@ -43,7 +43,7 @@ typedef struct { uv_write_t req; char *data; } write_req;
 
 /* B7: backpressure. Past BACKLOG_HIGH bytes waiting for the clients, an agent's stdout is not read (the agent blocks
  * writing, as a terminal's program does); read again once below BACKLOG_LOW (looked at every 20 ms) */
-size_t (*ya_rpc_backlog)(void);   /* the host's (acp.h); NULL: nothing waits */
+/* ya_rpc_backlog: rpc/hooks.c (apart, so a host that replaces this file in a test can still set it) */
 static size_t backlog(void) { return ya_rpc_backlog ? ya_rpc_backlog() : 0; }
 #define BACKLOG_HIGH (32u << 20)
 #define BACKLOG_LOW (16u << 20)
