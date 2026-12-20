@@ -2,6 +2,20 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.2.0 (2026-12-21)
+
+- `drv/driver.h`: the agent drivers (`YA_DRIVER_ACP`, `_CLAUDE`, `_CODEX`, `_PI`: ACP, Claude Code's stream JSON, Codex's
+  app server, pi's RPC), moved from ycode's core (`core/agent/drv_*.c`), the same. Their interface is `ya_driver`; what
+  they need of the program is `ya_host` (`ya_set_host`, once): the conversations' fields as pointers into the program's
+  own (a driver writes only its state, the session and where it resumes), the events' outlet, the agents to start and
+  their environment, the MCP servers, skills and roles the program offers them, a few settings, the loop. The
+  program's types are opaque (`ya_conv`, `ya_item`, `ya_agent`); ycode gives its structs these tags. Helpers with
+  them: `ya_jstr`, `ya_jwrite`, `ya_jcount`, `ya_cmd_add`, `ya_effort_name`, `ya_files_*`, `ya_claude_tool_kind`,
+  `ya_claude_tool_title` (ycode's `yc_*` before, `tools/renames/yagent-drivers.map` there). The program's name in
+  what goes to an agent (its client info, its MCP server's name, the variables' prefix) is ybase's `YB_APP`.
+- The drivers' parsing is fuzzed by ycode's `fuzz_driver` (the whole core around them); YAgent's own fuzz target for
+  them, on a stub host, is still to come.
+
 ## 0.1.0 (2026-12-20)
 
 - Taken out of ycode (its `core/llm`, `core/agent/acp`, `jsonl`, `tooldetail`, `acp_meta`, `modelmeta`, `core/mcp/mcplib`,

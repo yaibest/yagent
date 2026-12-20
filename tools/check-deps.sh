@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 status=0
 while IFS= read -r hit; do
     dep=$(sed -n 's/.*#include "\([a-z_]*\)\/.*/\1/p' <<<"${hit#*:*:}")
-    case " llm rpc mcp tool model present base os text syntax " in *" $dep "*) ;; *) echo "check-deps: $hit: YAgent may not include $dep/"; status=1 ;; esac
+    case " llm rpc mcp tool model present drv base os text syntax " in *" $dep "*) ;; *) echo "check-deps: $hit: YAgent may not include $dep/"; status=1 ;; esac
 done < <(grep -rn '#include "[a-z_]*/' src --include='*.c' --include='*.h')
 while IFS= read -r hit; do echo "check-deps: $hit: no UI library in YAgent"; status=1; done < <(grep -rnE '#include [<"](cui|ykit|ghostty)/' src)
 while IFS= read -r hit; do
