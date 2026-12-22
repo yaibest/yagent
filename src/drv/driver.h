@@ -117,6 +117,9 @@ typedef struct {
     void (*add_note)(ya_conv *t, int kind, const char *text);
     char ** (*agent_argv)(const ya_agent *a, char **err);
     int (*agent_codex_args)(const ya_agent *a, char **out, int max);
+    /* the argument its CLI starts with to ask for nothing (agy's --dangerously-skip-permissions), for an agent whose session
+     * has no such mode: the ACP driver offers it as one ("full-access"). NULL: none */
+    const char * (*agent_full_arg)(const ya_agent *a);
     char ** (*agent_env)(const ya_agent *a, char **extra, char **err);
     const ya_agent * (*agent_find)(const char *id);
     void (*agent_gone)(ya_conv *t);

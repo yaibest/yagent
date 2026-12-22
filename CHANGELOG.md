@@ -2,6 +2,14 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.5.0 (2026-12-23)
+
+- `drv/driver.h`: `ya_host.agent_full_arg`, the argument an ACP agent's CLI starts with to ask for nothing (agy's
+  `--dangerously-skip-permissions`), NULL none. The ACP driver offers it as one more value of the session's `mode`
+  option (`full-access`, "Full access"): chosen, or left for another, the agent is ended once it has no turn and
+  started again with or without the argument, its session resumed. An agent that can neither resume nor load a session
+  is not offered it. A program must set it (it may return NULL always).
+
 ## 0.4.0 (2026-12-23)
 
 - `rpc/acp.h`: what an agent started and left running ends with it (its process group: SIGTERM, a second later

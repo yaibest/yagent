@@ -18,9 +18,17 @@ enum { PH_NONE = 0, PH_INIT, PH_SESSION, PH_READY };
 #define ACP_CFG_INFLIGHT 8
 #define ACP_CFG_SECS 30
 
+/* A permission mode that is an argument the agent starts with (ya_host.agent_full_arg: agy's), not one its session offers:
+ * shown as one more value of its mode option, in effect while this process was started with it. Chosen or left, the agent
+ * is ended when no turn runs and started again, its session resumed */
+#define ACP_FULL_MODE "full-access"
+
 typedef struct {
     ya_conv *t;
     ya_rpc *rpc;
+    bool full_arg, full;    /* its agent has such an argument; this process was started with it */
+    bool restart;           /* the mode chosen needs the other start: once no turn runs, and not inside a report */
+    int reporting;          /* inside take_config (a wanted option set from there does not end the session under it) */
     int phase;
     int64_t init_id, session_req, prompt_id;
     int64_t cfg_req[ACP_CFG_INFLIGHT];   /* J59: session/set_config_option requests in flight, one id each (0 a free place) */
@@ -36,6 +44,7 @@ typedef struct {
 } acp_sess;
 
 static acp_sess *sess(ya_conv *t) { return (*YA->c_drv(t)); }
+static void restart_now(ya_conv *t);
 
 static int tool_status(const char *s) {
     if (!s) return -1;
@@ -65,6 +74,40 @@ static char *content_text(yyjson_val *content) {
         free(owned);
     }
     return b.p ? yb_buf_take(&b) : NULL;
+}
+
+/* its options as JSON, the mode's with ACP_FULL_MODE among its values (current while full); malloc'd. Its session cannot be
+ * opened again (no resume, no load): not offered unless it runs so already */
+static char *options_json(const acp_sess *s, yyjson_val *opts) {
+    if (!s->full_arg || (!s->full && !s->can_resume && !s->can_load)) return yyjson_val_write(opts, 0, NULL);
+    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *arr = yyjson_val_mut_copy(d, opts), *o;
+    yyjson_mut_doc_set_root(d, arr);
+    size_t i, n;
+    yyjson_mut_arr_foreach(arr, i, n, o) {
+        const char *id = yyjson_mut_get_str(yyjson_mut_obj_get(o, "id"));
+        yyjson_mut_val *values = yyjson_mut_obj_get(o, "options");
+        if (!id || strcmp(id, "mode") || !yyjson_mut_is_arr(values)) continue;
+        yyjson_mut_val *v = yyjson_mut_arr_add_obj(d, values);
+        yyjson_mut_obj_add_str(d, v, "value", ACP_FULL_MODE);
+        yyjson_mut_obj_add_str(d, v, "name", YB_T("core-mode-full-access"));
+        if (s->full) { yyjson_mut_obj_remove_key(o, "currentValue"); yyjson_mut_obj_add_str(d, o, "currentValue", ACP_FULL_MODE); }
+        break;
+    }
+    char *c = yyjson_mut_write(d, 0, NULL);
+    yyjson_mut_doc_free(d);
+    return c;
+}
+
+static void take_config(ya_conv *t, yyjson_val *result) {
+    yyjson_val *opts = yyjson_obj_get(result, "configOptions");
+    acp_sess *s = sess(t);
+    if (!s || !yyjson_is_arr(opts)) return;
+    char *c = options_json(s, opts);
+    s->reporting++;
+    YA->ev_config(t, c);
+    s->reporting--;
+    free(c);
 }
 
 static void on_update(ya_conv *t, yyjson_val *params) {
@@ -98,9 +141,7 @@ static void on_update(ya_conv *t, yyjson_val *params) {
         YA->ev_plan(t, entries);
         free(entries);
     } else if (!strcmp(kind, "config_option_update")) {
-        char *c = yyjson_val_write(yyjson_obj_get(u, "configOptions"), 0, NULL);
-        YA->ev_config(t, c);
-        free(c);
+        take_config(t, u);
     } else if (!strcmp(kind, "usage_update")) {
         yyjson_val *cost = yyjson_obj_get(u, "cost");
         char *ctext = cost ? yb_printf("%.2f %s", yyjson_get_num(yyjson_obj_get(cost, "amount")), ya_jstr(cost, "currency") ? ya_jstr(cost, "currency") : "") : NULL;
@@ -231,13 +272,6 @@ static void open_session(ya_conv *t) {
     s->session_req = ya_rpc_request_by(s->rpc, method, d, p, 60);   /* G5: a session that never opens ends the agent */
 }
 
-static void take_config(ya_conv *t, yyjson_val *result) {
-    yyjson_val *opts = yyjson_obj_get(result, "configOptions");
-    if (!yyjson_is_arr(opts)) return;
-    char *c = yyjson_val_write(opts, 0, NULL);
-    YA->ev_config(t, c);
-    free(c);
-}
 
 /* J59: an option request's answer: off the list */
 static bool cfg_answered(acp_sess *s, int64_t id) {
@@ -309,6 +343,7 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         YA->ev_session(t, ya_jstr(result, "sessionId"));
         s->phase = PH_READY;   /* before the options: a draft's choices are set as they are reported (yc_ev_config) */
         take_config(t, result);
+        if (s->restart) { restart_now(t); return; }   /* (its mode needs the other start: the message goes to that one) */
         if (s->pending && s->ncfg > 0) {}   /* J59: the first message after the options it was asked to set (send_held) */
         else if (s->pending) {
             char *p = s->pending;
@@ -351,6 +386,7 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
             free(s->steer_text);
             s->steer_text = NULL;
         }
+        if ((*YA->c_drv(t)) == s) restart_now(t);   /* a mode chosen during the turn */
     } else if (s->handover && id == s->handover) {   /* answered before it took the turn over: refused, queued */
         s->handover = 0;
         if (error && s->steer_text) YA->ev_steer_failed(t, s->steer_text);
@@ -416,6 +452,19 @@ static bool start(ya_conv *t) {
     acp_sess *s = calloc(1, sizeof *s);
     s->t = t;
     (*YA->c_drv(t)) = s;
+    const char *full = YA->agent_full_arg(a);
+    char *mode = full ? YA->want_get(t, "mode") : NULL;
+    s->full_arg = full != NULL;
+    if (mode && !strcmp(mode, ACP_FULL_MODE)) {
+        int n = 0;
+        while (argv[n]) n++;
+        argv = realloc(argv, sizeof *argv * (size_t)(n + 2));
+        if (!argv) abort();
+        argv[n] = yb_strdup(full);
+        argv[n + 1] = NULL;
+        s->full = true;
+    }
+    free(mode);
     char **env = YA->agent_env(a, NULL, &err);   /* a profile's variables; NULL: one it uses is not set (err) */
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;
     yb_env_free_list(env);
@@ -449,6 +498,7 @@ static bool start(ya_conv *t) {
 /* ---- the driver interface ---- */
 
 static void drv_prompt(ya_conv *t, const char *text, const ya_files *files) {
+    restart_now(t);   /* (a mode chosen while messages followed each other) */
     if ((*YA->c_drv(t)) && sess(t)->phase == PH_READY) { send_prompt(t, text, files); return; }
     if (!(*YA->c_drv(t)) && !start(t)) return;
     yb_replace(&sess(t)->pending, text);
@@ -493,6 +543,12 @@ static void drv_cancel(ya_conv *t) {
 static void drv_set_config(ya_conv *t, const char *cid, const char *value) {
     acp_sess *s = sess(t);
     if (!s || s->phase != PH_READY) { YA->want_put(t, cid, value); return; }   /* set once it reports its options */
+    if (s->full_arg && !strcmp(cid, "mode")) {
+        bool full = !strcmp(value, ACP_FULL_MODE);
+        s->restart = full != s->full;
+        if (s->restart) { YA->want_put(t, cid, value); restart_now(t); return; }   /* (kept until its next start takes it) */
+        if (full) { YA->want_put(t, cid, value); return; }
+    }
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *p = yyjson_mut_obj(d);
     yyjson_mut_obj_add_strcpy(d, p, "sessionId", (*YA->c_session(t)));
@@ -512,6 +568,42 @@ static void drv_shutdown(ya_conv *t) {
     ya_rpc_set_user(s->rpc, NULL);
     ya_rpc_kill(s->rpc);
     free_sess(s);
+}
+
+/* the mode chosen is another start's (ACP_FULL_MODE or away from it): the agent ended when it has no turn, its options shown
+ * with that mode; the next message, or the one held for this session, starts it again on the same session */
+static void restart_now(ya_conv *t) {
+    acp_sess *s = sess(t);
+    if (!s || !s->restart || s->reporting || s->phase != PH_READY || s->prompt_id || s->handover) return;
+    char *mode = YA->want_get(t, "mode"), *was = (*YA->c_config_json(t)) ? yb_strdup((*YA->c_config_json(t))) : NULL;
+    char *held = s->pending;
+    ya_files *files = s->pending_files;
+    s->pending = NULL;
+    s->pending_files = NULL;
+    drv_shutdown(t);
+    YA->agent_gone(t);   /* (its background tasks went with it) */
+    yyjson_doc *d = was && mode ? yyjson_read(was, strlen(was), 0) : NULL;
+    if (d) {   /* what it will run with, shown until it says so itself */
+        yyjson_mut_doc *m = yyjson_doc_mut_copy(d, NULL);
+        yyjson_mut_val *o;
+        size_t i, n;
+        yyjson_mut_arr_foreach(yyjson_mut_doc_get_root(m), i, n, o) {
+            const char *id = yyjson_mut_get_str(yyjson_mut_obj_get(o, "id"));
+            if (!id || strcmp(id, "mode")) continue;
+            yyjson_mut_obj_remove_key(o, "currentValue");
+            yyjson_mut_obj_add_strcpy(m, o, "currentValue", mode);
+        }
+        char *c = yyjson_mut_write(m, 0, NULL);
+        yyjson_mut_doc_free(m);
+        yyjson_doc_free(d);
+        YA->ev_config(t, c);
+        free(c);
+    }
+    free(was);
+    free(mode);
+    if (held) drv_prompt(t, held, files);
+    free(held);
+    ya_files_free(files);
 }
 
 /* batch 15 AM5: a prompt into the running turn, for an agent that said it takes one (AM_STEER); none other: the core queues it */
