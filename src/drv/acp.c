@@ -452,7 +452,7 @@ static bool start(ya_conv *t) {
     acp_sess *s = calloc(1, sizeof *s);
     s->t = t;
     (*YA->c_drv(t)) = s;
-    const char *full = YA->agent_full_arg(a);
+    const char *full = YA->agent_full_arg ? YA->agent_full_arg(a) : NULL;
     char *mode = full ? YA->want_get(t, "mode") : NULL;
     s->full_arg = full != NULL;
     if (mode && !strcmp(mode, ACP_FULL_MODE)) {

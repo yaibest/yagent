@@ -82,6 +82,8 @@ typedef struct {
     bool (*quitting)(void);             /* the program is ending: no new sessions */
     const char *(*answer_reason)(void); /* around an answer the program made itself: why it refused (told the agent), NULL none */
     bool (*own_tools)(void);            /* the program's own MCP tools offered to its agents (a setting) */
+    bool (*own_tool)(const ya_conv *t, const char *name);   /* one of them the program asks the person about itself: the agent's
+                                         * own question about calling it is answered with yes. NULL: none is */
     /* a conversation's fields (pointers into the program's own: a driver reads them as they are, writes only its own
      * state and the few it owns: drv, session, resume_at) */
     void **(*c_drv)(const ya_conv *t);

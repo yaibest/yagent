@@ -2,6 +2,14 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.6.0 (2026-12-23)
+
+- `drv/driver.h`: `ya_host.own_tool`, a tool of the program's own MCP service that the program asks the person about
+  itself: Claude Code's `can_use_tool` and Codex's elicitation for calling it are answered with yes at once (the exact
+  name on the program's own server only). NULL: as before. ACP agents and pi ask as their own modes say.
+- `present/toolrow.h`: an "execute" titled "web-1 $ df -h" (a command on another machine) keeps the machine's name.
+- `drv/acp.c`: a program that does not set `agent_full_arg` (0.5.0) is one without it.
+
 ## 0.5.0 (2026-12-23)
 
 - `drv/driver.h`: `ya_host.agent_full_arg`, the argument an ACP agent's CLI starts with to ask for nothing (agy's

@@ -901,9 +901,23 @@ static void on_permissions(ya_conv *t, const char *id_json, yyjson_val *p) {
 /* An MCP server's question (mcpServer/elicitation/request): Codex asks this way before it calls a server's tool
  * (2026-11-27, codex 0.172: "Allow ... ?" with a form). Shown as a request; its token marks it ("e" then the id)
  * so the answer is an elicitation's, {action, content}, the form filled from its defaults */
+static yyjson_mut_val *form_content(yyjson_mut_doc *d, const char *schema_json);
+
 static void on_elicitation(ya_conv *t, const char *id_json, yyjson_val *p) {
     const char *msg = ya_jstr(p, "message"), *server = ya_jstr(p, "serverName"), *mode = ya_jstr(p, "mode");
     if (mode && !strcmp(mode, "url")) { ya_rpc_respond_error(sess(t)->rpc, id_json, -32601, "Not supported by this client"); return; }
+    yyjson_val *meta = yyjson_obj_get(p, "_meta");
+    const char *kind = ya_jstr(meta, "codex_approval_kind"), *tool = ya_jstr(meta, "tool_name");
+    if (server && !strcmp(server, YB_APP.id) && kind && !strcmp(kind, "mcp_tool_call") && tool && YA->own_tool && YA->own_tools() && YA->own_tool(t, tool)) {
+        yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);   /* the program asks about it itself: not asked twice */
+        yyjson_mut_val *res = yyjson_mut_obj(d);
+        char *form = ya_jwrite(yyjson_obj_get(p, "requestedSchema"));
+        yyjson_mut_obj_add_str(d, res, "action", "accept");
+        yyjson_mut_obj_add_val(d, res, "content", form_content(d, form));
+        free(form);
+        ya_rpc_respond(sess(t)->rpc, id_json, d, res);
+        return;
+    }
     char *title = yb_printf("%s: %s", server ? server : "MCP", msg ? msg : "");
     static const char *opts =
         "[{\"optionId\":\"accept\",\"name\":\"\\u0001core-allow-once\",\"kind\":\"allow_once\"},"

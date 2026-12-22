@@ -73,6 +73,8 @@ void ya_tool_row_of(const char *text, size_t text_n, const char *title, int stat
     int kind = ya_tool_kind(text, text_n);
     const char *src = title && *title ? title : "";
     const char *obj = *src ? title_object(src) : NULL;
+    const char *on = !obj && kind == YA_TK_EXECUTE ? strstr(src, " $ ") : NULL;
+    if (on && (size_t)(on - src) < strcspn(src, "\n")) obj = src;   /* "web-1 $ df -h": a command on another machine, its name stays */
     if (kind == YA_TK_OTHER && *src) obj = src;   /* "server: tool", a tool's own name: all of it is what was called */
     bool running = status == YA_TASK_RUNNING || status == YA_TASK_PENDING, failed = status == YA_TASK_FAILED;
     r->kind = kind;

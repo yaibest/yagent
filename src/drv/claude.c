@@ -625,9 +625,25 @@ static void on_result(ya_conv *t, yyjson_val *msg) {
 
 /* A permission prompt. The token keeps what the answer needs: the request id,
  * the tool input (echoed back as updatedInput) and the suggested rules. */
+/* "mcp__<program>__<tool>", one the program asks about itself: not asked twice */
+static bool own_tool(const ya_conv *t, const char *tool) {
+    size_t n = strlen(YB_APP.id);
+    return tool && YA->own_tool && YA->own_tools() && !strncmp(tool, "mcp__", 5) && !strncmp(tool + 5, YB_APP.id, n) && !strncmp(tool + 5 + n, "__", 2)
+        && YA->own_tool(t, tool + 7 + n);
+}
+
 static void on_can_use_tool(ya_conv *t, const char *request_id, yyjson_val *req) {
     const char *tool = ya_jstr(req, "tool_name");
     yyjson_val *input = yyjson_obj_get(req, "input");
+    if (request_id && own_tool(t, tool)) {
+        yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+        yyjson_mut_val *res = yyjson_mut_obj(d), *in = yyjson_val_mut_copy(d, input);
+        yyjson_mut_obj_add_str(d, res, "behavior", "allow");
+        yyjson_mut_obj_add_val(d, res, "updatedInput", in ? in : yyjson_mut_obj(d));
+        if (ya_jstr(req, "tool_use_id")) yyjson_mut_obj_add_strcpy(d, res, "toolUseID", ya_jstr(req, "tool_use_id"));
+        send_control_response(sess(t), request_id, d, res, NULL);
+        return;
+    }
     yyjson_mut_doc *tok = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *tr = yyjson_mut_obj(tok);
     yyjson_mut_obj_add_strcpy(tok, tr, "request_id", request_id);
