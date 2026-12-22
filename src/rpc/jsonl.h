@@ -10,6 +10,7 @@
 #include <yyjson.h>
 
 #define YA_JSONL_MAX_LINE (64u << 20)   /* a longer line is a broken peer */
+#define YA_JSONL_KEEP (1u << 20)        /* an empty line buffer larger than this is given back */
 
 typedef struct {
     yb_buf partial;                     /* the line read so far */

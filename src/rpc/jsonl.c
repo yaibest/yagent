@@ -32,8 +32,10 @@ bool ya_jsonl_feed(ya_jsonl *j, const char *data, size_t n) {
         }
         p = nl + 1;
     }
-    if (j->partial.len > YA_JSONL_MAX_LINE) { j->partial.len = 0; return false; }
-    return true;
+    bool fits = j->partial.len <= YA_JSONL_MAX_LINE;
+    if (!fits) j->partial.len = 0;
+    if (!j->partial.len && j->partial.cap > YA_JSONL_KEEP) yb_buf_free(&j->partial);   /* one long line does not hold its memory till the agent ends */
+    return fits;
 }
 
 void ya_jsonl_free(ya_jsonl *j) { yb_buf_free(&j->partial); }

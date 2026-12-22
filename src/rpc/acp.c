@@ -34,6 +34,8 @@ struct ya_rpc {
     int nwaits;
     struct ya_rpc *next_live;
     int64_t status;
+    bool keep_rest;              /* ya_rpc_keep_rest */
+    bool group_left;             /* it ended, something it started did not: on_group_grace ends the rest of its group */
 #ifdef _WIN32
     HANDLE job;   /* every process the agent starts; closing it kills them all */
 #endif
@@ -97,7 +99,7 @@ static void maybe_finish(ya_rpc *r) {
     uv_close((uv_handle_t *)&r->out, on_close);
     uv_close((uv_handle_t *)&r->err, on_close);
     uv_close((uv_handle_t *)&r->proc, on_close);
-    uv_close((uv_handle_t *)&r->kill_timer, on_close);
+    if (!r->group_left) uv_close((uv_handle_t *)&r->kill_timer, on_close);   /* (else on_group_grace does) */
 }
 
 /* G12: the process ended but something it started still holds its pipes: after PIPE_GRACE_MS they are let go of
@@ -110,11 +112,30 @@ static void on_pipe_grace(uv_timer_t *t) {
     maybe_finish(r);
 }
 
+#ifndef _WIN32
+/* What an agent started ends with it, asked to end or gone by itself (a crash): a command or an MCP server that takes no
+ * notice of SIGTERM is killed GROUP_GRACE_MS after. Its end is reported meanwhile, not held up by this. (Windows: the
+ * job's closing ends them.) The group's number is not given to another process while one of it lives */
+#define GROUP_GRACE_MS 1000
+static void on_group_grace(uv_timer_t *t) {
+    ya_rpc *r = t->data;
+    kill(-r->proc.pid, SIGKILL);
+    r->group_left = false;
+    if (r->reported) uv_close((uv_handle_t *)&r->kill_timer, on_close);
+    else uv_timer_start(&r->kill_timer, on_pipe_grace, PIPE_GRACE_MS - GROUP_GRACE_MS, 0);   /* (one that left the group holds a pipe) */
+}
+#endif
+
 static void on_exit_cb(uv_process_t *p, int64_t status, int sig) {
     ya_rpc *r = p->data;
     r->exited = true;
     r->status = sig ? -sig : status;
     uv_timer_stop(&r->kill_timer);
+#ifndef _WIN32
+    r->group_left = !r->keep_rest && p->pid > 0 && kill(-p->pid, SIGTERM) == 0;   /* (none left: ESRCH) */
+    if (r->group_left) uv_timer_start(&r->kill_timer, on_group_grace, GROUP_GRACE_MS, 0);
+    else
+#endif
     if (!r->out_closed || !r->err_closed) uv_timer_start(&r->kill_timer, on_pipe_grace, PIPE_GRACE_MS, 0);
     maybe_finish(r);
 }
@@ -305,6 +326,7 @@ ya_rpc *ya_rpc_spawn(uv_loop_t *loop, char **argv, const char *cwd, char **env, 
 
 void ya_rpc_set_user(ya_rpc *r, void *u) { r->u = u; }
 void ya_rpc_set_bare(ya_rpc *r, bool bare) { r->bare = bare; }
+void ya_rpc_keep_rest(ya_rpc *r) { r->keep_rest = true; }
 
 static void on_written(uv_write_t *w, int status) {
     write_req *wr = (write_req *)w;

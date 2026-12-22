@@ -557,6 +557,7 @@ static void on_state(ya_conv *t, yyjson_val *data) {
         yyjson_mut_obj_add_strcpy(d, o, "entryId", s->fork_at);
         s->phase = PH_FORK;
         s->fork_req = send_cmd(s, d, o, "fork");
+        ya_rpc_expect(s->rpc, "fork", 30);
         return;
     }
     if (s->phase != PH_READY) {
@@ -881,6 +882,7 @@ static int drv_rollback(ya_conv *t, int keep) {
         yyjson_mut_obj_add_strcpy(d, o, "entryId", at);
         s->fork_now = true;
         s->fork_req = send_cmd(s, d, o, "fork");
+        ya_rpc_expect(s->rpc, "fork", 30);   /* never answered: the agent is ended, and the core goes back in a new session */
         return YA_ROLLBACK_ASKED;   /* G8: its answer decides */
     }
     if ((*YA->c_drv(t))) drv_shutdown(t);

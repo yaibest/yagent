@@ -2,6 +2,17 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.4.0 (2026-12-23)
+
+- `rpc/acp.h`: what an agent started and left running ends with it (its process group: SIGTERM, a second later
+  SIGKILL), also when the agent went by itself; before, only what took SIGTERM ended, and nothing after a crash.
+  `ya_rpc_keep_rest`: not, for a login that opens the person's browser.
+- `rpc/jsonl.h`: a line buffer past 1 MB is given back once empty (`YA_JSONL_KEEP`).
+- `drv/acp.c`: a stop while the session opens drops the message waiting for it (it was sent once the session was up).
+- `drv/claude.c`: a message sent as the CLI starts is owed its first output within 60 s of `initialize`'s answer (that
+  answer met both waits: a CLI stuck after it stayed "running").
+- `drv/codex.c`, `drv/pi.c`: a rollback asked (`thread/revert`, `fork`) is owed its answer within 30 s.
+
 ## 0.3.0 (2026-12-21)
 
 - `run/run.h`: an agent's run on a model asked directly (ycode's `docs/design/agent/agent-loop.md`, AP11's first

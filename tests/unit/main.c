@@ -28,7 +28,8 @@ static bool only(const char *name) {
 #define RUN(t) do { if (only(&#t[5])) t(); } while (0)
 
 int main(void) {
-            RUN(test_acp_meta);
+    RUN(test_rpc);
+    RUN(test_acp_meta);
     RUN(test_llm);
     RUN(test_run);
     RUN(test_mcplib);

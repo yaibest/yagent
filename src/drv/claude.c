@@ -42,6 +42,7 @@ typedef struct {
     bool have_commands;           /* the list with descriptions came (initialize, commands_changed): init's names alone not used */
     bool streamed;                /* text or thinking came streamed for the assistant message on its way (else it is taken whole) */
     int64_t limited_until;        /* rate_limit_event said "rejected": its reset (Unix s); a turn failing now hit that limit */
+    int init_req;                 /* initialize, sent and not answered yet (its number), 0 answered */
     bool resumed, inited;         /* started with --resume; its system/init came (G3: an exit before it is a session it could not open) */
     ya_files *first_files;        /* the first message's files, sent again to a new session when the stored one could not be opened */
     struct { char id[48]; char *path; int64_t limit; } bg_out[YA_BG_TASKS];   /* F5: a background shell's output file, from its
@@ -697,6 +698,9 @@ static void on_control_cancel(ya_conv *t, yyjson_val *msg) {
     free(needle);
 }
 
+/* the message's first output (system/init), not the turn: a turn may think for long */
+static void expect_message(cl_sess *s) { ya_rpc_expect(s->rpc, "the message", 60); }
+
 static void on_control_response(ya_conv *t, yyjson_val *msg) {
     cl_sess *s = sess(t);
     yyjson_val *r = yyjson_obj_get(msg, "response");
@@ -706,6 +710,7 @@ static void on_control_response(ya_conv *t, yyjson_val *msg) {
     const char *rid = ya_jstr(r, "request_id");
     long rn = rid && !strncmp(rid, "yc_", 3) ? strtol(rid + 3, NULL, 10) : 0;   /* saturates: an id past int matches none */
     int req = rn > 0 && rn <= s->next_req ? (int)rn : 0, k = 0;
+    if (req && req == s->init_req) { s->init_req = 0; if (s->in_turn && !s->inited) expect_message(s); }
     while (k < CFG_PENDING && !(s->pend[k].cid && s->pend[k].req == req)) k++;
     char cid = k < CFG_PENDING ? s->pend[k].cid : 0, *prev = k < CFG_PENDING ? s->pend[k].prev : NULL;
     if (cid) { s->pend[k].cid = 0; s->pend[k].prev = NULL; }
@@ -1146,6 +1151,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
         return false;
     }
     send_control(s, "initialize", NULL, NULL);
+    s->init_req = s->next_req;
     ya_rpc_expect(s->rpc, "initialize", 30);   /* G5: a CLI that never answers ends, with the reason */
     return true;
 }
@@ -1166,7 +1172,7 @@ static void drv_prompt(ya_conv *t, const char *text, const ya_files *files) {
     cl_sess *s = sess(t);
     s->in_turn = true;
     send_user(s, text, files);
-    ya_rpc_expect(s->rpc, "the message", 60);   /* its first output (system/init), not the turn: a turn may think for long */
+    if (!s->init_req) expect_message(s);   /* (else once initialize is answered: that answer is output too, and would meet this) */
     YA->ev_turn_started(t);
 }
 

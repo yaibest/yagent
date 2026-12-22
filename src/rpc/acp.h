@@ -41,6 +41,9 @@ void ya_rpc_send(ya_rpc *r, yyjson_mut_doc *doc);
 void ya_rpc_write_raw(ya_rpc *r, const char *text);
 /* Ends the process group: SIGTERM now, SIGKILL after a grace period. */
 void ya_rpc_kill(ya_rpc *r);
+/* When the process has ended, by itself or not, what it started and left running in its group is ended too (SIGTERM, a
+ * second later SIGKILL; on Windows its job). keep_rest: not, for one that opens the person's browser (a login) */
+void ya_rpc_keep_rest(ya_rpc *r);
 void ya_rpc_set_user(ya_rpc *r, void *u);
 /* Leave out the "jsonrpc":"2.0" member (codex app-server's wire format). */
 void ya_rpc_set_bare(ya_rpc *r, bool bare);

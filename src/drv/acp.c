@@ -474,7 +474,16 @@ static void drv_answer(ya_conv *t, ya_item *it, const char *option) {
 
 static void drv_cancel(ya_conv *t) {
     acp_sess *s = sess(t);
-    if (!s || !(*YA->c_session(t))) return;
+    if (!s) return;
+    if (s->pending) {   /* the session still opening, or its options being set: the message is not sent at all */
+        free(s->pending);
+        s->pending = NULL;
+        ya_files_free(s->pending_files);
+        s->pending_files = NULL;
+        YA->ev_turn_ended(t, "cancelled", NULL);
+        return;
+    }
+    if (!(*YA->c_session(t))) return;
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *p = yyjson_mut_obj(d);
     yyjson_mut_obj_add_strcpy(d, p, "sessionId", (*YA->c_session(t)));

@@ -334,7 +334,7 @@ static void send_revert(ya_conv *t, const char *before_turn) {
     yyjson_mut_val *p = yyjson_mut_obj(d);
     yyjson_mut_obj_add_strcpy(d, p, "threadId", (*YA->c_session(t)));
     yyjson_mut_obj_add_strcpy(d, p, "beforeTurnId", before_turn);
-    s->revert_req = ya_rpc_request(s->rpc, "thread/revert", d, p);
+    s->revert_req = ya_rpc_request_by(s->rpc, "thread/revert", d, p, 30);   /* never answered: the agent is ended, and the core goes back in a new session (yc_agent_gone) */
 }
 
 static void open_thread(ya_conv *t) {
