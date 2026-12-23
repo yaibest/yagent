@@ -918,14 +918,17 @@ static void on_elicitation(ya_conv *t, const char *id_json, yyjson_val *p) {
         ya_rpc_respond(sess(t)->rpc, id_json, d, res);
         return;
     }
-    char *title = yb_printf("%s: %s", server ? server : "MCP", msg ? msg : "");
+    /* a call of a server's tool (0.178's _meta: tool_name, tool_params): titled as its row is, what it is called with in the
+     * detail, so a person sees what they allow; "Allow the x MCP server to run tool y?" says no more than the title */
+    bool call = kind && !strcmp(kind, "mcp_tool_call") && tool && *tool;
+    char *title = yb_printf("%s: %s", server ? server : "MCP", call ? tool : msg ? msg : ""), *detail = call ? ya_jwrite(yyjson_obj_get(meta, "tool_params")) : NULL;
     static const char *opts =
         "[{\"optionId\":\"accept\",\"name\":\"\\u0001core-allow-once\",\"kind\":\"allow_once\"},"
         "{\"optionId\":\"decline\",\"name\":\"\\u0001core-reject\",\"kind\":\"reject_once\"}]";
     char *schema = ya_jwrite(yyjson_obj_get(p, "requestedSchema"));
     char *token = yb_printf("e%s\x1f%s", id_json, schema ? schema : "{}");
-    YA->ev_permission(t, title, NULL, opts, token);
-    free(token); free(schema); free(title);
+    YA->ev_permission(t, title, detail, opts, token);
+    free(token); free(schema); free(title); free(detail);
 }
 
 /* an accepted form's content: each field its default, else true, the first choice, 0 or "" */

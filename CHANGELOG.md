@@ -2,6 +2,12 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.8.1 (2026-12-23)
+
+- `drv/codex.c`: the question before a server's tool is called is titled as the call's row ("github: create_issue") and
+  has the call's arguments as its detail (0.178's `_meta.tool_params`); before, only "Allow the github MCP server to run
+  tool ...?" was said.
+
 ## 0.8.0 (2026-12-23)
 
 - `drv/driver.h`: `ya_host.ev_folder`, the folder a session works in now: `drv/claude.c` says it from `init`'s `cwd`
