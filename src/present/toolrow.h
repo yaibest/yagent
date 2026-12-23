@@ -14,6 +14,12 @@ enum { YA_TASK_PENDING, YA_TASK_RUNNING, YA_TASK_DONE, YA_TASK_FAILED, YA_TASK_S
 
 #define YA_ROW_TEXT 256   /* a row's words at most (cut on a character) */
 
+/* An MCP tool's two names in a title, as the agents write them: Claude Code's "mcp__github__create_issue" (its object
+ * after it, ": a/b", when it has one), Codex's "github: create_issue". Pieces of the title, not copied; false: not one
+ * ("Skill: commit", an agent's own words). *rest: what comes after the tool's name ("" none) */
+typedef struct { const char *server, *tool, *rest; size_t server_n, tool_n; } ya_mcp_name;
+bool ya_mcp_name_of(const char *title, ya_mcp_name *out);
+
 typedef struct {
     int kind;                    /* YCC_TK_* */
     const char *verb;            /* the string id of its verb ("chat-tool-read-done"), NULL none (a finished command; the agent's own words) */

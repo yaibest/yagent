@@ -214,6 +214,8 @@ void ya_cmd_add(yyjson_mut_doc *d, yyjson_mut_val *arr, const char *name, const 
 const char *ya_effort_name(const char *level);          /* "low" -> its text's id (YB_T); NULL a level not known */
 const char *ya_claude_tool_kind(const char *name);      /* Claude's tool name -> ACP's kind */
 char *ya_claude_tool_title(const char *cwd, const char *name, yyjson_val *input);   /* its row's title */
+char *ya_mcp_result_text(yyjson_val *result);   /* an MCP call's result ({"content": [...]}): its text blocks' words, a line between
+                                                 * them; one with anything else in it (a picture, a resource), its JSON whole */
 
 /* the drivers' own, for the program */
 bool ya_acp_takes_mcp(const ya_conv *t);    /* its session takes MCP servers the program offers */

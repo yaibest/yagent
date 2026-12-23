@@ -97,6 +97,22 @@ const char *ya_claude_tool_kind(const char *name) {
     return "other";
 }
 
+char *ya_mcp_result_text(yyjson_val *result) {
+    yyjson_val *content = yyjson_obj_get(result, "content"), *b;
+    size_t i, n;
+    if (!yyjson_is_arr(content) || !yyjson_arr_size(content)) return ya_jwrite(result);
+    yb_buf out = { 0 };
+    yyjson_arr_foreach(content, i, n, b) {
+        const char *type = ya_jstr(b, "type"), *x = ya_jstr(b, "text");
+        if (!type || strcmp(type, "text") || !x) { yb_buf_free(&out); return ya_jwrite(result); }
+        if (i) yb_buf_puts(&out, "\n");
+        yb_buf_puts(&out, x);
+    }
+    char *text = out.p ? yb_buf_take(&out) : yb_strdup("");
+    yb_buf_free(&out);
+    return text;
+}
+
 char *ya_claude_tool_title(const char *cwd, const char *name, yyjson_val *input) {
     const char *keys[] = { "command", "file_path", "path", "pattern", "url", "query", "description", NULL };
     char buf[4096];

@@ -646,7 +646,7 @@ static void on_item(ya_conv *t, yyjson_val *item, bool done) {
         char *args = ya_jwrite(yyjson_obj_get(item, "arguments"));
         yyjson_val *result = yyjson_obj_get(item, "result"), *error = yyjson_obj_get(item, "error");
         const char *emsg = ya_jstr(error, "message");   /* a failed call: what failed, not "null" */
-        char *res = result && !yyjson_is_null(result) ? ya_jwrite(result) : emsg ? yb_strdup(emsg) : error && !yyjson_is_null(error) ? ya_jwrite(error) : NULL;
+        char *res = result && !yyjson_is_null(result) ? ya_mcp_result_text(result) : emsg ? yb_strdup(emsg) : error && !yyjson_is_null(error) ? ya_jwrite(error) : NULL;
         YA->ev_tool(t, id, title, "other", st, args, done ? res : NULL);
         free(title); free(args); free(res);
     } else if (!strcmp(type, "collabAgentToolCall")) {   /* a sub-agent: its spawning is a row (its prompt); the waits and

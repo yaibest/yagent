@@ -25,6 +25,29 @@ static const char *title_object(const char *src) {
     return NULL;
 }
 
+static bool name_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'; }
+static size_t name_span(const char *s) { size_t n = 0; while (name_char(s[n])) n++; return n; }
+
+bool ya_mcp_name_of(const char *title, ya_mcp_name *m) {
+    memset(m, 0, sizeof *m);
+    if (!title) return false;
+    if (!strncmp(title, "mcp__", 5)) {
+        const char *server = title + 5, *mid = strstr(server, "__");
+        size_t all = name_span(server);
+        if (!mid || mid == server || (size_t)(mid - server) + 2 >= all) return false;   /* (within the name's own characters) */
+        *m = (ya_mcp_name){ server, mid + 2, server + all, (size_t)(mid - server), all - (size_t)(mid - server) - 2 };
+        return true;
+    }
+    /* "server: tool", two names and nothing else; a server's starts small ("Skill: commit" is a tool of the agent's own) */
+    size_t s = name_span(title);
+    if (!s || !(title[0] >= 'a' && title[0] <= 'z') || title[s] != ':' || title[s + 1] != ' ') return false;
+    const char *tool = title + s + 2;
+    size_t t = name_span(tool);
+    if (!t || (tool[t] && tool[t] != '\n')) return false;
+    *m = (ya_mcp_name){ title, tool, tool + t, s, t };
+    return true;
+}
+
 /* s's first line into out, cut on a character */
 static void first_line(char *out, size_t cap, const char *s, size_t n) {
     size_t m = 0;
@@ -80,7 +103,16 @@ void ya_tool_row_of(const char *text, size_t text_n, const char *title, int stat
     r->kind = kind;
     r->mark = running ? 1 : failed ? 3 : status == YA_TASK_DONE ? 2 : 0;
     r->shimmer = status == YA_TASK_RUNNING;
-    if (!*src) r->verb = running ? now_ids[kind] : done_ids[kind] ? done_ids[kind] : now_ids[kind];
+    ya_mcp_name mcp;
+    if (kind == YA_TK_OTHER && ya_mcp_name_of(src, &mcp)) {   /* "github \xc2\xb7 create_issue", and what it works on */
+        r->verb = running ? now_ids[kind] : done_ids[kind];
+        char said[YA_ROW_TEXT * 2];
+        size_t rest = strcspn(mcp.rest, "\n");
+        yb_snprintf(said, sizeof said, "%.*s \xc2\xb7 %.*s%.*s", (int)(mcp.server_n < YA_ROW_TEXT ? mcp.server_n : YA_ROW_TEXT), mcp.server,
+                    (int)(mcp.tool_n < YA_ROW_TEXT ? mcp.tool_n : YA_ROW_TEXT), mcp.tool, (int)(rest < YA_ROW_TEXT ? rest : YA_ROW_TEXT), mcp.rest);
+        first_line(r->arg, sizeof r->arg, said, strlen(said));
+    }
+    else if (!*src) r->verb = running ? now_ids[kind] : done_ids[kind] ? done_ids[kind] : now_ids[kind];
     else if (!obj) first_line(r->arg, sizeof r->arg, src, strlen(src));   /* the agent's own words */
     else {
         r->verb = running ? now_ids[kind] : kind == YA_TK_EXECUTE ? (failed ? "chat-tool-execute-failed" : NULL) : done_ids[kind];

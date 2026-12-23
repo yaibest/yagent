@@ -51,5 +51,6 @@ void test_rpc(void);
 void test_mcplib(void);
 void test_modelmeta(void);
 void test_tooldetail(void);
+void test_toolrow(void);
 
 #endif

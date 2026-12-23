@@ -35,6 +35,7 @@ int main(void) {
     RUN(test_mcplib);
     RUN(test_modelmeta);
     RUN(test_tooldetail);
+    RUN(test_toolrow);
     printf("unit: %d checks, %d failed\n", unit_checks, unit_failures);
     return unit_failures != 0;
 }

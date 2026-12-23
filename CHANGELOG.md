@@ -2,6 +2,13 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.7.0 (2026-12-23)
+
+- `present/toolrow.h`: `ya_mcp_name_of`, an MCP tool's server and tool in a title ("mcp__github__create_issue",
+  "github: create_issue"); `ya_tool_row_of` says them "github · create_issue".
+- `drv/codex.c`: an MCP call's output is its result's words, not the JSON around them (`ya_mcp_result_text`); a result
+  with anything but text in it is kept whole, as before.
+
 ## 0.6.0 (2026-12-23)
 
 - `drv/driver.h`: `ya_host.own_tool`, a tool of the program's own MCP service that the program asks the person about
