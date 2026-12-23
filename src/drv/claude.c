@@ -27,6 +27,7 @@ typedef struct {
     ya_rpc *rpc;
     int next_req;
     char *model, *mode;           /* current choices, for the config options */
+    char *folder;                 /* where it works, as last said (say_folder); NULL not yet */
     char *effort;                 /* the thinking level in effect (get_settings' applied.effort), NULL not known yet */
     char *models_json;            /* [{value, name, description}] from initialize */
     char *last_assistant_uuid;    /* the turn's resume point */
@@ -489,12 +490,26 @@ static void on_assistant(ya_conv *t, yyjson_val *msg) {
     }
 }
 
+/* where the session works now: init's cwd, which follows it into a worktree and is still there when the session is
+ * resumed (2.1.355); within a turn EnterWorktree's worktreePath and ExitWorktree's restoredCwd. Said when it changes, and
+ * once a session */
+static void say_folder(ya_conv *t, const char *path) {
+    cl_sess *s = sess(t);
+    if (!YA->ev_folder || !path || !*path || (s->folder && !strcmp(s->folder, path))) return;
+    yb_replace(&s->folder, path);
+    YA->ev_folder(t, path);
+}
+
 /* what a message's one tool result was, in the CLI's own fields (tool_use_result: an Edit's patch, a command cut off):
  * into that tool's detail. A message with more results than one does not say whose it is: none */
 static void result_detail(ya_conv *t, ya_conv *into, yyjson_val *msg, yyjson_val *content) {
     yyjson_val *r = yyjson_obj_get(msg, "tool_use_result");
     if (!r) r = yyjson_obj_get(msg, "toolUseResult");
     if (!into || !yyjson_is_obj(r)) return;
+    if (into == t) {   /* (a sub-agent's worktree is its own) */
+        const char *back = ya_jstr(r, "restoredCwd");
+        say_folder(t, back ? back : ya_jstr(r, "action") ? NULL : ya_jstr(r, "worktreePath"));
+    }
     const char *tid = NULL;
     int results = 0;
     size_t i, n;
@@ -819,6 +834,7 @@ static void on_system(ya_conv *t, yyjson_val *msg) {
         ya_files_free(s->first_files);
         s->first_files = NULL;
         YA->ev_session(t, ya_jstr(msg, "session_id"));
+        say_folder(t, ya_jstr(msg, "cwd"));
         yyjson_val *sv;   /* J42: its MCP servers' status ([{name, status}], checked with 2.1.319) */
         size_t si, smax;
         yyjson_arr_foreach(yyjson_obj_get(msg, "mcp_servers"), si, smax, sv) YA->ev_mcp_status(t, ya_jstr(sv, "name"), ya_jstr(sv, "status"), NULL);
@@ -970,6 +986,7 @@ static void on_message(ya_rpc *r, yyjson_val *msg, void *u) {
 }
 
 static void free_sess(cl_sess *s) {
+    free(s->folder);
     free(s->model); free(s->mode); free(s->effort); free(s->models_json);
     for (int k = 0; k < YA_BG_TASKS; k++) free(s->bg_out[k].path);
     for (int k = 0; k < CL_BG_NOTES; k++) free(s->bg_cmd[k].cmd);

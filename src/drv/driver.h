@@ -138,6 +138,9 @@ typedef struct {
     void (*ev_commands)(ya_conv *t, const char *commands_json);
     void (*ev_compact)(ya_conv *t, int state, const char *trigger, int before, int after);
     void (*ev_config)(ya_conv *t, const char *config_json);
+    /* the folder its session works in now, absolute, as its CLI says it (Claude Code: a worktree it went into or left): said
+     * once a session, then when it changes. NULL: not wanted */
+    void (*ev_folder)(ya_conv *t, const char *path);
     void (*ev_limit_hit)(ya_conv *t, int64_t resets);
     void (*ev_limits)(ya_conv *t, const char *limits_json);
     void (*ev_mcp_status)(ya_conv *t, const char *name, const char *status, const char *error);

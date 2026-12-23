@@ -2,6 +2,11 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.8.0 (2026-12-23)
+
+- `drv/driver.h`: `ya_host.ev_folder`, the folder a session works in now: `drv/claude.c` says it from `init`'s `cwd`
+  (each turn's, a resumed session's too) and from what `EnterWorktree` and `ExitWorktree` answered. NULL: not wanted.
+
 ## 0.7.0 (2026-12-23)
 
 - `present/toolrow.h`: `ya_mcp_name_of`, an MCP tool's server and tool in a title ("mcp__github__create_issue",
