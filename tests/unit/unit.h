@@ -48,6 +48,7 @@ void test_acp_meta(void);
 void test_llm(void);
 void test_run(void);
 void test_rpc(void);
+void test_drv(void);
 void test_mcplib(void);
 void test_modelmeta(void);
 void test_tooldetail(void);

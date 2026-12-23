@@ -2,6 +2,26 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.9.0 (2026-12-23)
+
+- `drv/driver.h`: `ya_host.limits` and `ya_limits`, what a conversation may do at most: one sent to look something up
+  reads files, or the web, or both, and answers. NULL: no limits, as before.
+  - `drv/claude.c` starts it with those tools only (`--tools`), no settings files (`--setting-sources=`), no MCP servers
+    (`--strict-mcp-config`) and no session file (`--no-session-persistence`); pages out on the web are read without
+    asking, anything else it asks leave for is refused at once.
+  - `drv/codex.c` starts its thread ephemeral, in the read-only sandbox, never asking, with no AGENTS.md, the web as
+    `web_search` says, and every MCP server of the person's turned off (one that cannot list them does not start), the
+    connectors (`features.apps`) and the plugins (`features.plugins`) too: their tools are not in the sandbox.
+  - Neither gets the program's tools, a role's background, skills or library, nor reports commands.
+  - ACP agents and pi do not keep to limits: do not give them such a conversation.
+- `ya_host.ev_model`: the model a session runs on, by its full name (Claude Code's `init`, Codex's thread). NULL: not wanted.
+- `drv/codex.c`: a server of the person's turned off for one conversation (a role with only its own, J44) is turned off
+  where it comes from: a plugin's in `plugins.<id>.mcp_servers`, the connectors' with `features.apps`. Named in
+  `mcp_servers`, as before, the thread did not start with a Codex that lists them (0.178: "invalid transport").
+- `present/num.h`: `ya_num`, `ya_int`, a number of JSON's as an integer, 0 when no count could be that much; the drivers, the
+  tool rows and the details read theirs with it (one of 1e59 from pi was undefined behavior; found by ycode's fuzz_driver).
+- `ya_url_elsewhere`: whether an address is a host out on the web (no `localhost`, no address by number, no `.local`).
+
 ## 0.8.1 (2026-12-23)
 
 - `drv/codex.c`: the question before a server's tool is called is titled as the call's row ("github: create_issue") and

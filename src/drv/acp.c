@@ -4,6 +4,7 @@
  * tools. Permission requests become permission items whose token is the
  * JSON-RPC request id; config options arrive in the ACP shape the core uses. */
 #include "drv/driver.h"
+#include "present/num.h"
 #include "rpc/acp.h"
 #include "tool/acp_meta.h"
 #include "tool/tooldetail.h"
@@ -361,10 +362,10 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         yyjson_val *u = yyjson_obj_get(result, "usage");   /* J54: the prompt's (omp says it; ACP's draft "usage") */
         if (u) {
             ya_spent sp = YA_SPENT_NONE;
-            sp.in = (int64_t)yyjson_get_num(yyjson_obj_get(u, "inputTokens"));
-            sp.out = (int64_t)yyjson_get_num(yyjson_obj_get(u, "outputTokens"));
-            sp.cache_read = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cachedReadTokens"));
-            sp.cache_write = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cachedWriteTokens"));
+            sp.in = ya_num(yyjson_obj_get(u, "inputTokens"));
+            sp.out = ya_num(yyjson_obj_get(u, "outputTokens"));
+            sp.cache_read = ya_num(yyjson_obj_get(u, "cachedReadTokens"));
+            sp.cache_write = ya_num(yyjson_obj_get(u, "cachedWriteTokens"));
             if (sp.in >= 0 && sp.out >= 0 && sp.cache_read >= 0 && sp.cache_write >= 0) YA->ev_spent(t, &sp);
         }
         /* AM5 (omp 19.4.8, checked 12-11): a prompt steered in ends the running request "cancelled" and carries the turn on:

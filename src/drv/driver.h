@@ -74,6 +74,16 @@ typedef struct ya_driver {
     bool (*rename)(ya_conv *t, const char *title);
 } ya_driver;
 
+/* what a conversation may do at most (ya_host.limits): one sent to look something up for another conversation. It reads and
+ * answers, and leaves nothing behind: no session kept by its CLI, none of the person's or the project's own settings (hooks,
+ * plugins, skills, CLAUDE.md, AGENTS.md, their MCP servers), none of the program's tools; what it asks leave for is refused,
+ * nobody is asked. Claude Code and Codex only (a driver that cannot keep to them must not be given such a conversation) */
+typedef struct {
+    bool files;             /* it may read files (Claude Code: in the folder it works in. Codex: its sandbox lets it read others too) */
+    bool web;               /* it may search the web and read its pages */
+    const char *refusal;    /* told the agent when it asks leave for anything */
+} ya_limits;
+
 extern const ya_driver YA_DRIVER_ACP, YA_DRIVER_CLAUDE, YA_DRIVER_CODEX, YA_DRIVER_PI;
 
 /* what the program gives the drivers */
@@ -84,6 +94,7 @@ typedef struct {
     bool (*own_tools)(void);            /* the program's own MCP tools offered to its agents (a setting) */
     bool (*own_tool)(const ya_conv *t, const char *name);   /* one of them the program asks the person about itself: the agent's
                                          * own question about calling it is answered with yes. NULL: none is */
+    const ya_limits *(*limits)(const ya_conv *t);   /* asked at its start and with each request of its; NULL no limits (as NULL itself) */
     /* a conversation's fields (pointers into the program's own: a driver reads them as they are, writes only its own
      * state and the few it owns: drv, session, resume_at) */
     void **(*c_drv)(const ya_conv *t);
@@ -150,6 +161,7 @@ typedef struct {
     void (*ev_ready)(ya_conv *t);
     void (*ev_resume_point)(ya_conv *t, const char *point);
     void (*ev_session)(ya_conv *t, const char *session_id);
+    void (*ev_model)(ya_conv *t, const char *model);   /* the model its session runs on, by its full name (Claude Code's init, Codex's thread). NULL: not wanted */
     void (*ev_spent)(ya_conv *t, const ya_spent *s);
     void (*ev_steer_failed)(ya_conv *t, const char *text);
     void (*ev_text)(ya_conv *t, bool thought, const char *msg_id, const char *text, size_t len);
@@ -209,6 +221,9 @@ extern ya_host YA_HOST;
 #define YA (&YA_HOST)
 
 /* the drivers' helpers */
+const ya_limits *ya_limits_of(const ya_conv *t);        /* NULL: none */
+bool ya_url_elsewhere(const char *url);                 /* http(s) on a host out on the web: not this computer, not an address or a name
+                                                         * of a local network */
 const char *ya_jstr(yyjson_val *o, const char *key);   /* a string member, NULL none */
 char *ya_jwrite(yyjson_val *v);                         /* pretty, or NULL */
 int ya_jcount(double v);                                /* a count from an agent, kept in 0..INT_MAX */

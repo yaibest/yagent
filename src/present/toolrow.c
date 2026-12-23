@@ -1,4 +1,5 @@
 #include "present/toolrow.h"
+#include "present/num.h"
 #include "base/util.h"
 #include <stdio.h>
 #include <string.h>
@@ -62,24 +63,25 @@ static void from_detail(const char *detail, ya_tool_row *r) {
     yyjson_val *cmd = yyjson_obj_get(d, "cmd"), *v;
     const char *about = yyjson_get_str(yyjson_obj_get(d, "about"));
     if (about && *about && yyjson_get_str(yyjson_obj_get(cmd, "line"))) first_line(r->about, sizeof r->about, about, strlen(about));
-    if (yyjson_is_num(v = yyjson_obj_get(cmd, "exit"))) r->exit = (int)yyjson_get_num(v);
-    if (yyjson_is_num(v = yyjson_obj_get(cmd, "ms"))) r->ms = (long)yyjson_get_num(v);
+    if (yyjson_is_num(v = yyjson_obj_get(cmd, "exit"))) r->exit = ya_int(v);
+    if (yyjson_is_num(v = yyjson_obj_get(cmd, "ms"))) r->ms = (long)ya_num(v);
     r->interrupted = yyjson_get_bool(yyjson_obj_get(cmd, "interrupted"));
     yyjson_val *rd = yyjson_obj_get(d, "read"), *se = yyjson_obj_get(d, "search"), *fe = yyjson_obj_get(d, "fetch");
-    long from = (long)yyjson_get_num(yyjson_obj_get(rd, "from")), lines = (long)yyjson_get_num(yyjson_obj_get(rd, "lines")),
-         total = (long)yyjson_get_num(yyjson_obj_get(rd, "total"));
+    long from = (long)ya_num(yyjson_obj_get(rd, "from")), lines = (long)ya_num(yyjson_obj_get(rd, "lines")),
+         total = (long)ya_num(yyjson_obj_get(rd, "total"));
     if (yyjson_get_str(yyjson_obj_get(rd, "path")) && from > 0 && lines > 0 && !(from <= 1 && total > 0 && lines >= total)) {
         r->read_from = from;
         r->read_to = from + lines - 1;
     }
-    if (yyjson_is_num(v = yyjson_obj_get(se, "files"))) r->found = (long)yyjson_get_num(v);
-    r->code = (int)yyjson_get_num(yyjson_obj_get(fe, "code"));
+    if (yyjson_is_num(v = yyjson_obj_get(se, "files"))) r->found = (long)ya_num(v);
+    r->code = ya_int(yyjson_obj_get(fe, "code"));
     size_t i, n;
     yyjson_val *f;
     yyjson_arr_foreach(yyjson_obj_get(d, "files"), i, n, f) {
         r->files++;
-        r->added += (int)yyjson_get_num(yyjson_obj_get(f, "add"));
-        r->removed += (int)yyjson_get_num(yyjson_obj_get(f, "del"));
+        int64_t add = ya_num(yyjson_obj_get(f, "add")), del = ya_num(yyjson_obj_get(f, "del"));
+        if (add > 0 && r->added + add < 1000000000) r->added += (int)add;   /* (more lines than that are no count) */
+        if (del > 0 && r->removed + del < 1000000000) r->removed += (int)del;
     }
     yyjson_doc_free(doc);
 }

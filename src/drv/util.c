@@ -124,3 +124,34 @@ char *ya_claude_tool_title(const char *cwd, const char *name, yyjson_val *input)
     }
     return yb_strdup(name ? name : "Tool");
 }
+
+const ya_limits *ya_limits_of(const ya_conv *t) { return YA->limits ? YA->limits(t) : NULL; }
+
+/* The page an agent asks for may have been named by another page (one written to be read by agents): an address on this
+ * computer or its network is not the web's, and asking for it may do something there. By the name only: what it resolves
+ * to, and where it sends one on to, is the CLI's own fetch */
+bool ya_url_elsewhere(const char *url) {
+    const char *p = !url ? NULL : !strncmp(url, "https://", 8) ? url + 8 : !strncmp(url, "http://", 7) ? url + 7 : NULL;
+    if (!p) return false;
+    size_t n = strcspn(p, "/?#\\");
+    for (size_t i = 0; i < n; i++) if (p[i] == '@') return false;   /* a name before the host: only ever to mislead here */
+    size_t h = 0;
+    while (h < n && p[h] != ':') h++;
+    if (!h || h >= 254 || p[0] == '[') return false;   /* (an IPv6 address: none is asked for by number) */
+    char host[256];
+    for (size_t i = 0; i < h; i++) {
+        char c = p[i] >= 'A' && p[i] <= 'Z' ? (char)(p[i] + 32) : p[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) return false;   /* "%31", a wide digit: read as another */
+        host[i] = c;
+    }
+    while (h && host[h - 1] == '.') h--;
+    host[h] = 0;
+    const char *last = strrchr(host, '.');
+    if (!last || (last[1] >= '0' && last[1] <= '9')) return false;   /* "localhost", "nas"; 127.0.0.1, 1.0x7f and any other by number */
+    static const char *const local[] = { ".local", ".localhost", ".internal", ".lan", ".home", ".home.arpa", ".intranet", ".corp" };
+    for (size_t i = 0; i < sizeof local / sizeof local[0]; i++) {
+        size_t k = strlen(local[i]);
+        if (h > k && !strcmp(host + h - k, local[i])) return false;
+    }
+    return true;
+}

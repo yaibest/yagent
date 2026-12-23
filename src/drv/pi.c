@@ -11,6 +11,7 @@
  * input, editor): those become question forms; their notifications a note when they warn. The
  * session is kept by pi in its own folder: (*YA->c_session(t)) is its file (--session takes a path). */
 #include "drv/driver.h"
+#include "present/num.h"
 #include "rpc/acp.h"
 #include "tool/tooldetail.h"
 #include "os/env.h"
@@ -214,8 +215,8 @@ static yyjson_doc *claude_input(const char *cname, yyjson_val *args) {
     else if (!strcmp(cname, "Read") || !strcmp(cname, "Write") || !strcmp(cname, "Edit") || !strcmp(cname, "MultiEdit")) {
         if (path) yyjson_mut_obj_add_strcpy(d, o, "file_path", path);
         yyjson_val *v;
-        if ((v = yyjson_obj_get(args, "offset")) && yyjson_is_num(v)) yyjson_mut_obj_add_int(d, o, "offset", (int64_t)yyjson_get_num(v));
-        if ((v = yyjson_obj_get(args, "limit")) && yyjson_is_num(v)) yyjson_mut_obj_add_int(d, o, "limit", (int64_t)yyjson_get_num(v));
+        if ((v = yyjson_obj_get(args, "offset")) && yyjson_is_num(v)) yyjson_mut_obj_add_int(d, o, "offset", ya_num(v));
+        if ((v = yyjson_obj_get(args, "limit")) && yyjson_is_num(v)) yyjson_mut_obj_add_int(d, o, "limit", ya_num(v));
         if (ya_jstr(args, "content")) yyjson_mut_obj_add_strcpy(d, o, "content", ya_jstr(args, "content"));
         yyjson_val *edits = yyjson_obj_get(args, "edits"), *e;
         size_t i, n;
@@ -314,9 +315,9 @@ static void on_tool_end(ya_conv *t, yyjson_val *ev) {
     if (yyjson_is_num(code) || yyjson_is_num(ms)) {   /* a command's exit and time, into its detail */
         char det[160];
         if (yyjson_is_num(code) && yyjson_is_num(ms))
-            yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"exit\":%d,\"ms\":%lld}}", (int)yyjson_get_num(code), (long long)yyjson_get_num(ms));
-        else if (yyjson_is_num(code)) yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"exit\":%d}}", (int)yyjson_get_num(code));
-        else yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"ms\":%lld}}", (long long)yyjson_get_num(ms));
+            yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"exit\":%d,\"ms\":%lld}}", ya_int(code), (long long)ya_num(ms));
+        else if (yyjson_is_num(code)) yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"exit\":%d}}", ya_int(code));
+        else yb_snprintf(det, sizeof det, "{\"v\":1,\"cmd\":{\"ms\":%lld}}", (long long)ya_num(ms));
         if (ya_jstr(yyjson_obj_get(ev, "args"), "command")) YA->ev_tool_detail(t, id, det);   /* (a command's only) */
     }
     free(out);
@@ -455,10 +456,10 @@ static void on_message_end(ya_conv *t, yyjson_val *msg) {
     yyjson_val *u = yyjson_obj_get(msg, "usage");   /* J54: this reply's */
     if (u) {
         ya_spent sp = YA_SPENT_NONE;
-        sp.in = (int64_t)yyjson_get_num(yyjson_obj_get(u, "input"));
-        sp.out = (int64_t)yyjson_get_num(yyjson_obj_get(u, "output"));
-        sp.cache_read = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cacheRead"));
-        sp.cache_write = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cacheWrite"));
+        sp.in = ya_num(yyjson_obj_get(u, "input"));
+        sp.out = ya_num(yyjson_obj_get(u, "output"));
+        sp.cache_read = ya_num(yyjson_obj_get(u, "cacheRead"));
+        sp.cache_write = ya_num(yyjson_obj_get(u, "cacheWrite"));
         yyjson_val *cost = yyjson_obj_get(yyjson_obj_get(u, "cost"), "total");
         if (yyjson_is_num(cost) && yyjson_get_num(cost) > 0) sp.usd = yyjson_get_num(cost);
         if (sp.in >= 0 && sp.out >= 0 && sp.cache_read >= 0 && sp.cache_write >= 0 && ya_spent_tokens(&sp) > 0) YA->ev_spent(t, &sp);
@@ -474,7 +475,7 @@ static void on_update(ya_conv *t, yyjson_val *ev) {
     if (thought || !strcmp(type, "text_delta")) {
         const char *delta = ya_jstr(a, "delta");
         char mid[48];
-        yb_snprintf(mid, sizeof mid, "pi%d.%d", s->msg_no, (int)yyjson_get_num(yyjson_obj_get(a, "contentIndex")));
+        yb_snprintf(mid, sizeof mid, "pi%d.%d", s->msg_no, ya_int(yyjson_obj_get(a, "contentIndex")));
         if (delta && *delta) YA->ev_text(t, thought, mid, delta, strlen(delta));
     }
 }

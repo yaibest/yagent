@@ -1,5 +1,6 @@
 /* A tool call's detail, from each agent's own fields (tooldetail.h). */
 #include "tool/tooldetail.h"
+#include "present/num.h"
 #include "tool/acp_meta.h"
 #include "base/util.h"
 #include "text/linediff.h"
@@ -170,7 +171,7 @@ static yyjson_mut_val *sub_obj(det *x, const char *key) {
 static yyjson_mut_val *cmd_obj(det *x) { return sub_obj(x, "cmd"); }
 
 static void add_num(det *x, yyjson_mut_val *o, const char *key, yyjson_val *v) {
-    if (yyjson_is_num(v) && yyjson_get_num(v) >= 0 && yyjson_get_num(v) < 1e12) yyjson_mut_obj_add_int(x->doc, o, key, (int64_t)yyjson_get_num(v));
+    if (yyjson_is_num(v) && yyjson_get_num(v) >= 0 && yyjson_get_num(v) < 1e12) yyjson_mut_obj_add_int(x->doc, o, key, ya_num(v));
 }
 
 /* a found file into search.hits (its path made relative), up to YA_DETAIL_HITS */
@@ -368,7 +369,7 @@ char *ya_detail_codex(yyjson_val *item, const char *cwd) {
         add_str(&x, c, "cwd", str(item, "cwd"), 1024);
         yyjson_val *ex = yyjson_obj_get(item, "exitCode"), *ms = yyjson_obj_get(item, "durationMs");
         if (yyjson_is_int(ex)) yyjson_mut_obj_add_int(x.doc, c, "exit", yyjson_get_int(ex));
-        if (yyjson_is_num(ms) && yyjson_get_num(ms) >= 0) yyjson_mut_obj_add_int(x.doc, c, "ms", (int64_t)yyjson_get_num(ms));
+        if (yyjson_is_num(ms) && yyjson_get_num(ms) >= 0) yyjson_mut_obj_add_int(x.doc, c, "ms", ya_num(ms));
         size_t i, n;   /* what it does, as Codex parsed it: the first file it reads, what it searches for */
         yyjson_val *a;
         yyjson_arr_foreach(yyjson_obj_get(item, "commandActions"), i, n, a) {

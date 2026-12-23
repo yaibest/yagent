@@ -29,6 +29,7 @@ static bool only(const char *name) {
 
 int main(void) {
     RUN(test_rpc);
+    RUN(test_drv);
     RUN(test_acp_meta);
     RUN(test_llm);
     RUN(test_run);

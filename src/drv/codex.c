@@ -8,6 +8,7 @@
  *   server requests: item/commandExecution/requestApproval, item/fileChange/requestApproval
  *   revert: thread/revert { beforeTurnId } */
 #include "drv/driver.h"
+#include "present/num.h"
 #include "rpc/acp.h"
 #include "tool/tooldetail.h"
 #include "mcp/mcplib.h"   /* YA_MCP_CLI_* (J43) */
@@ -25,11 +26,12 @@ typedef struct {
     int phase;
     int64_t init_id, thread_req, turn_req, models_req, revert_req;
     int64_t own_req;          /* J44: mcpServerStatus/list asked before the thread opens (a role with only its own servers) */
-    char *own_off;            /* the CLI's own servers turned off for this thread, \x1f between */
+    char *own_off;            /* the CLI's own servers turned off for this thread, \x1f between (a plugin's: its name, \x1e, the plugin's id) */
     char *pending;            /* prompt waiting for the thread */
     ya_files *pending_files;
     char *turn_id;            /* the running turn */
     char *mode, *model;
+    const ya_limits *lim;     /* what it may do at most (its sandbox read-only, never asking), NULL none: as it began */
     int mode_sent;            /* the preset (MODES) codex has: thread/start's, then the last turn/start's sandboxPolicy */
     char *effort, *tier;     /* chosen in ycode, NULL the model's default; tier "default" is standard speed */
     char *effort_now, *tier_now;   /* in effect when the thread opened (thread/start, resume): shown until one is chosen */
@@ -121,8 +123,8 @@ static int mode_index(const char *v) {
     return MODE_DEFAULT;
 }
 
-static const char *approval_policy(cx_sess *s) { return MODES[mode_index(s->mode)][2]; }
-static const char *sandbox_mode(cx_sess *s) { return MODES[mode_index(s->mode)][0]; }
+static const char *approval_policy(cx_sess *s) { return s->lim ? "never" : MODES[mode_index(s->mode)][2]; }
+static const char *sandbox_mode(cx_sess *s) { return MODES[mode_index(s->mode)][0]; }   /* (one with limits: its mode is read-only) */
 
 /* the options as a session with these choices would report them (NULL: not chosen; the model's defaults then): a
  * session's, and the catalog's for a draft (catalog.c). malloc'd JSON */
@@ -337,6 +339,30 @@ static void send_revert(ya_conv *t, const char *before_turn) {
     s->revert_req = ya_rpc_request_by(s->rpc, "thread/revert", d, p, 30);   /* never answered: the agent is ended, and the core goes back in a new session (yc_agent_gone) */
 }
 
+static yyjson_mut_val *obj_in(yyjson_mut_doc *d, yyjson_mut_val *in, const char *key, size_t n) {   /* in's object of that name, made if there is none */
+    yyjson_mut_val *o = yyjson_mut_obj_getn(in, key, n);
+    if (yyjson_mut_is_obj(o)) return o;
+    o = yyjson_mut_obj(d);
+    yyjson_mut_obj_put(in, yyjson_mut_strncpy(d, key, n), o);
+    return o;
+}
+#define APPS_SERVER "codex_apps"   /* the connectors' (ChatGPT's apps): the feature "apps" has it, no config names it */
+
+/* own_off (J44, J43) as the thread's config. Each kind is turned off where it comes from: one that is not in config.toml's
+ * mcp_servers named there is a server without a transport, and the thread does not start (0.178) */
+static void own_servers_off(yyjson_mut_doc *d, yyjson_mut_val *cfg, const char *off) {
+    for (const char *q = off; *q;) {
+        size_t k = strcspn(q, "\x1f"), name = strcspn(q, "\x1e\x1f");
+        if (name < k) {
+            yyjson_mut_val *plugin = obj_in(d, obj_in(d, cfg, "plugins", 7), q + name + 1, k - name - 1);
+            yyjson_mut_obj_put(obj_in(d, obj_in(d, plugin, "mcp_servers", 11), q, name), yyjson_mut_str(d, "enabled"), yyjson_mut_false(d));
+        } else if (name == sizeof APPS_SERVER - 1 && !memcmp(q, APPS_SERVER, name)) yyjson_mut_obj_put(obj_in(d, cfg, "features", 8), yyjson_mut_str(d, "apps"), yyjson_mut_false(d));
+        else yyjson_mut_obj_put(obj_in(d, obj_in(d, cfg, "mcp_servers", 11), q, name), yyjson_mut_str(d, "enabled"), yyjson_mut_false(d));
+        q += k;
+        if (*q) q++;
+    }
+}
+
 static void open_thread(ya_conv *t) {
     cx_sess *s = sess(t);
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
@@ -349,7 +375,8 @@ static void open_thread(ya_conv *t) {
     /* the model chosen (a draft's, a provider's): the thread opens on it, else on the user's codex default, which a
      * provider's API may not have (the answer's model would then be taken for the one to use) */
     if (s->model) yyjson_mut_obj_add_strcpy(d, p, "model", s->model);
-    char *bg = YA->session_instructions(t);   /* batch 8 J2: a role's background (a bot's memory with it), again on a resume (it may have changed) */
+    if (s->lim) yyjson_mut_obj_add_bool(d, p, "ephemeral", true);   /* no session file (checked with 0.172's app-server) */
+    char *bg = s->lim ? NULL : YA->session_instructions(t);   /* batch 8 J2: a role's background (a bot's memory with it), again on a resume (it may have changed) */
     if (bg) yyjson_mut_obj_add_strcpy(d, p, "developerInstructions", bg);
     free(bg);
     /* batch 8: the thread's own config (checked with 0.172: this thread only, config.toml untouched): ycode's MCP library
@@ -357,21 +384,14 @@ static void open_thread(ya_conv *t) {
      * app-server a session: only this one's) */
     yyjson_mut_val *cfg = yyjson_mut_obj(d);
     char *extra_root = NULL;
-    bool any = YA->mcp_lib_codex(t, d, cfg);
-    any = YA->skills_codex(t, d, cfg, &extra_root) || any;
-    if (s->own_off && *s->own_off) {   /* J44: the CLI's own servers the role does not have: off in this thread (checked with 0.172) */
-        yyjson_mut_val *ms = yyjson_mut_obj_get(cfg, "mcp_servers");
-        if (!ms) { ms = yyjson_mut_obj(d); yyjson_mut_obj_add_val(d, cfg, "mcp_servers", ms); }
-        for (const char *q = s->own_off; *q;) {
-            size_t k = strcspn(q, "\x1f");
-            yyjson_mut_val *o = yyjson_mut_obj(d);
-            yyjson_mut_obj_add_bool(d, o, "enabled", false);
-            yyjson_mut_obj_add(ms, yyjson_mut_strncpy(d, q, k), o);
-            q += k;
-            if (*q) q++;
-        }
+    bool any = !s->lim && YA->mcp_lib_codex(t, d, cfg);
+    any = (!s->lim && YA->skills_codex(t, d, cfg, &extra_root)) || any;
+    if (s->lim) {   /* no AGENTS.md; the web only where it is to look there ("live": the pages as they are now) */
+        yyjson_mut_obj_add_int(d, cfg, "project_doc_max_bytes", 0);
+        yyjson_mut_obj_add_str(d, cfg, "web_search", s->lim->web ? "live" : "disabled");
         any = true;
     }
+    if (s->own_off && *s->own_off) { own_servers_off(d, cfg, s->own_off); any = true; }   /* J44, J43: the CLI's own servers this thread is not to have */
     if (any) yyjson_mut_obj_add_val(d, p, "config", cfg);
     if (extra_root) {
         yyjson_mut_doc *rd = yyjson_mut_doc_new(NULL);
@@ -766,8 +786,8 @@ static void on_notification(ya_conv *t, const char *method, yyjson_val *p) {
         int size = ya_jcount(yyjson_get_num(yyjson_obj_get(u, "modelContextWindow")));
         if (size <= 0) size = YA->meta_window(YA->agent_find((*YA->c_agent(t))), s->model);   /* a model it does not know: models.dev's */
         if (used > 0) { YA->ev_usage(t, used, size > 0 ? size : 272000, NULL); s->used = used; }
-        int64_t in = (int64_t)yyjson_get_num(yyjson_obj_get(last, "inputTokens")), cached = (int64_t)yyjson_get_num(yyjson_obj_get(last, "cachedInputTokens"));
-        int64_t out = (int64_t)yyjson_get_num(yyjson_obj_get(last, "outputTokens"));
+        int64_t in = ya_num(yyjson_obj_get(last, "inputTokens")), cached = ya_num(yyjson_obj_get(last, "cachedInputTokens"));
+        int64_t out = ya_num(yyjson_obj_get(last, "outputTokens"));
         if (in >= cached && cached >= 0 && out >= 0) {   /* J54: its cached input is part of its input */
             if (s->turn_spent.usd == 0 && !ya_spent_tokens(&s->turn_spent)) s->turn_spent = YA_SPENT_NONE;
             s->turn_spent.in += in - cached;
@@ -978,7 +998,7 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         s->init_id = 0;
         if (error) { YA->ev_turn_ended(t, NULL, emsg ? emsg : "codex app-server refused to initialize."); ya_rpc_kill(s->rpc); return; }
         ya_rpc_notify(s->rpc, "initialized", yyjson_mut_doc_new(NULL), NULL);
-        if (YA->role_mcp_only(t) || YA->mcp_own_off_any(YA_MCP_CLI_CODEX)) {   /* J44, J43: its own servers' names first (the global ones: mcpServerStatus/list) */
+        if (s->lim || YA->role_mcp_only(t) || YA->mcp_own_off_any(YA_MCP_CLI_CODEX)) {   /* J44, J43: its own servers' names first (the global ones: mcpServerStatus/list) */
             yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
             s->own_req = ya_rpc_request_by(s->rpc, "mcpServerStatus/list", d, yyjson_mut_obj(d), 15);
             return;
@@ -990,16 +1010,22 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         yyjson_val *x;
         size_t i, n;
         yyjson_arr_foreach(yyjson_obj_get(result, "data"), i, n, x) {
-            const char *name = ya_jstr(x, "name");
-            if (!name || !*name || strchr(name, '\x1f') || !strcmp(name, YB_APP.id) || i >= 64) continue;
-            bool off = (YA->role_mcp_only(t) && !YA->role_mcp_listed(t, name)) || YA->mcp_own_off(YA_MCP_CLI_CODEX, name);   /* J44: not the role's; J43: turned off */
+            const char *name = ya_jstr(x, "name"), *plugin = ya_jstr(x, "pluginId");
+            if (!name || !*name || strpbrk(name, "\x1e\x1f") || (plugin && strpbrk(plugin, "\x1e\x1f")) || !strcmp(name, YB_APP.id) || i >= 64) continue;
+            bool off = s->lim || (YA->role_mcp_only(t) && !YA->role_mcp_listed(t, name)) || YA->mcp_own_off(YA_MCP_CLI_CODEX, name);   /* J44: not the role's; J43: turned off */
             if (!off) continue;
             if (b.len) yb_buf_puts(&b, "\x1f");
             yb_buf_puts(&b, name);
+            if (plugin && *plugin) { yb_buf_puts(&b, "\x1e"); yb_buf_puts(&b, plugin); }
         }
         free(s->own_off);
         s->own_off = b.len ? yb_buf_take(&b) : NULL;
         yb_buf_free(&b);
+        if (error && s->lim) {   /* its own servers' tools are not in the sandbox: with limits it does not begin with them there */
+            YA->ev_turn_ended(t, NULL, emsg ? emsg : YB_T("core-codex-thread-failed"));
+            ya_rpc_kill(s->rpc);
+            return;
+        }
         open_thread(t);   /* (an error: none turned off, the thread opens all the same) */
     } else if (id == s->thread_req) {
         s->thread_req = 0;
@@ -1016,7 +1042,10 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         }
         yyjson_val *thread = yyjson_obj_get(result, "thread");
         YA->ev_session(t, ya_jstr(thread, "id"));
-        if (ya_jstr(result, "model")) yb_replace(&s->model, ya_jstr(result, "model"));
+        if (ya_jstr(result, "model")) {
+            yb_replace(&s->model, ya_jstr(result, "model"));
+            if (YA->ev_model) YA->ev_model(t, s->model);
+        }
         yb_replace(&s->effort_now, ya_jstr(result, "reasoningEffort"));   /* the user's codex config may set them */
         yb_replace(&s->tier_now, ya_jstr(result, "serviceTier"));
         s->phase = PH_READY;
@@ -1030,7 +1059,8 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         yyjson_mut_val *sp = yyjson_mut_obj(sd), *cwds = yyjson_mut_arr(sd);
         yyjson_mut_arr_add_strcpy(sd, cwds, YA->thread_cwd(t));
         yyjson_mut_obj_add_val(sd, sp, "cwds", cwds);
-        s->skills_req = ya_rpc_request(s->rpc, "skills/list", sd, sp);
+        if (s->lim) yyjson_mut_doc_free(sd);   /* (no commands of its for others to choose from) */
+        else s->skills_req = ya_rpc_request(s->rpc, "skills/list", sd, sp);
         emit_config(t);
         if ((*YA->c_resume_at(t))) {   /* a rollback waited for the thread */
             char *before = (*YA->c_resume_at(t));
@@ -1116,6 +1146,19 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
     }
 }
 
+/* a request of one with limits: refused in the shape its kind of answer has */
+static void refuse(ya_conv *t, const char *id_json, const char *method) {
+    bool approval = strstr(method, "requestApproval") && (strstr(method, "commandExecution") || strstr(method, "fileChange"));
+    bool elicit = !strcmp(method, "mcpServer/elicitation/request"), more = !strcmp(method, "item/permissions/requestApproval");
+    if (!approval && !elicit && !more) { ya_rpc_respond_error(sess(t)->rpc, id_json, -32601, sess(t)->lim->refusal ? sess(t)->lim->refusal : "Not allowed"); return; }
+    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *res = yyjson_mut_obj(d);
+    if (approval) yyjson_mut_obj_add_str(d, res, "decision", "decline");
+    else if (elicit) yyjson_mut_obj_add_str(d, res, "action", "decline");
+    else yyjson_mut_obj_add_val(d, res, "permissions", yyjson_mut_obj(d));
+    ya_rpc_respond(sess(t)->rpc, id_json, d, res);
+}
+
 static void on_message(ya_rpc *r, yyjson_val *msg, void *u) {
     ya_conv *t = u;
     if (!t || !(*YA->c_drv(t))) return;
@@ -1123,7 +1166,8 @@ static void on_message(ya_rpc *r, yyjson_val *msg, void *u) {
     const char *method = ya_jstr(msg, "method");
     if (method && idv) {
         char *id_json = yyjson_val_write(idv, 0, NULL);
-        if (strstr(method, "requestApproval") && (strstr(method, "commandExecution") || strstr(method, "fileChange")))
+        if (sess(t)->lim) refuse(t, id_json, method);   /* (it is told never to ask: one that does all the same) */
+        else if (strstr(method, "requestApproval") && (strstr(method, "commandExecution") || strstr(method, "fileChange")))
             on_approval(t, id_json, method, yyjson_obj_get(msg, "params"));
         else if (!strcmp(method, "mcpServer/elicitation/request")) on_elicitation(t, id_json, yyjson_obj_get(msg, "params"));
         else if (!strcmp(method, "item/permissions/requestApproval")) on_permissions(t, id_json, yyjson_obj_get(msg, "params"));
@@ -1263,13 +1307,14 @@ static bool start(ya_conv *t) {
     if (!argv) { YA->ev_turn_ended(t, NULL, err ? err : YB_T("core-unknown-agent")); free(err); return false; }
     cx_sess *s = calloc(1, sizeof *s);
     (*YA->c_drv(t)) = s;
-    s->mode = YA->want_get(t, "mode");   /* a draft's choices: thread/start and the first turn/start carry them (read: J59) */
+    s->lim = ya_limits_of(t);
+    s->mode = s->lim ? yb_strdup("read-only") : YA->want_get(t, "mode");   /* a draft's choices: thread/start and the first turn/start carry them (read: J59) */
     s->model = YA->want_get(t, "model");
     if (!s->model) s->model = YA->agent_start_model(a, (*YA->c_config_json(t)));   /* a provider: its own model, not Codex's default */
     s->effort = YA->want_get(t, "thought_level");
     s->tier = YA->want_get(t, "_speed");
     /* ycode's tools (core/mcp/mcp.c): its config given as -c, the token in its environment, not in the command line */
-    const char *tok = YA->own_tools() && YA->mcp_port() ? YA->mcp_token((*YA->c_id(t))) : NULL;
+    const char *tok = !s->lim && YA->own_tools() && YA->mcp_port() ? YA->mcp_token((*YA->c_id(t))) : NULL;
     char *url = tok ? yb_printf("mcp_servers.%s.url=\"http://127.0.0.1:%d/mcp\"", YB_APP.id, YA->mcp_port()) : NULL;
     char *tok_env = tok ? yb_printf("%sMCP_TOKEN=%s", YB_APP.env, tok) : NULL;
     if (tok) {
@@ -1280,6 +1325,15 @@ static bool start(ya_conv *t) {
         argv[n++] = yb_strdup("-c"); argv[n++] = yb_strdup(url);
         argv[n++] = yb_strdup("-c"); argv[n++] = yb_printf("mcp_servers.%s.bearer_token_env_var=\"%sMCP_TOKEN\"", YB_APP.id, YB_APP.env);
         argv[n++] = yb_strdup("-c"); argv[n++] = yb_printf("mcp_servers.%s.tool_timeout_sec=3700", YB_APP.id);
+        argv[n] = NULL;
+    }
+    if (s->lim) {   /* the connectors' tools and the plugins' servers are not in the sandbox either: not there from the start */
+        static const char *const off[] = { "features.apps=false", "features.plugins=false" };
+        int n = 0;
+        while (argv[n]) n++;
+        argv = realloc(argv, sizeof(char *) * (size_t)(n + 5));
+        if (!argv) abort();
+        for (int q = 0; q < 2; q++) { argv[n++] = yb_strdup("-c"); argv[n++] = yb_strdup(off[q]); }
         argv[n] = NULL;
     }
     char *pargs[12];

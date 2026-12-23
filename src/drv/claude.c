@@ -16,6 +16,7 @@
  *   control_cancel_request     a permission prompt is no longer wanted
  * stdin lines: user messages, control_request, control_response. */
 #include "drv/driver.h"
+#include "present/num.h"
 #include "rpc/acp.h"
 #include "tool/tooldetail.h"
 #include "os/env.h"
@@ -594,10 +595,10 @@ static void on_result(ya_conv *t, yyjson_val *msg) {
     {   /* J54: what this turn spent: its usage (this query's), the money since the last result (the total is the process's) */
         yyjson_val *u = yyjson_obj_get(msg, "usage");
         ya_spent sp = YA_SPENT_NONE;
-        sp.in = (int64_t)yyjson_get_num(yyjson_obj_get(u, "input_tokens"));
-        sp.out = (int64_t)yyjson_get_num(yyjson_obj_get(u, "output_tokens"));
-        sp.cache_read = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cache_read_input_tokens"));
-        sp.cache_write = (int64_t)yyjson_get_num(yyjson_obj_get(u, "cache_creation_input_tokens"));
+        sp.in = ya_num(yyjson_obj_get(u, "input_tokens"));
+        sp.out = ya_num(yyjson_obj_get(u, "output_tokens"));
+        sp.cache_read = ya_num(yyjson_obj_get(u, "cache_read_input_tokens"));
+        sp.cache_write = ya_num(yyjson_obj_get(u, "cache_creation_input_tokens"));
         if (sp.in < 0 || sp.out < 0 || sp.cache_read < 0 || sp.cache_write < 0) sp = YA_SPENT_NONE;   /* (outside input: nonsense left out) */
         if (yyjson_is_num(yyjson_obj_get(msg, "total_cost_usd")) && cost >= s->cost_seen) { sp.usd = cost - s->cost_seen; s->cost_seen = cost; }
         YA->ev_spent(t, &sp);
@@ -650,7 +651,18 @@ static bool own_tool(const ya_conv *t, const char *tool) {
 static void on_can_use_tool(ya_conv *t, const char *request_id, yyjson_val *req) {
     const char *tool = ya_jstr(req, "tool_name");
     yyjson_val *input = yyjson_obj_get(req, "input");
-    if (request_id && own_tool(t, tool)) {
+    const ya_limits *lim = ya_limits_of(t);
+    bool web = lim && lim->web && tool && (!strcmp(tool, "WebSearch") || (!strcmp(tool, "WebFetch") && ya_url_elsewhere(ya_jstr(input, "url"))));
+    if (lim && !web) {   /* one with limits: what is within them needs no leave, and nobody is asked for more */
+        yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+        yyjson_mut_val *res = yyjson_mut_obj(d);
+        yyjson_mut_obj_add_str(d, res, "behavior", "deny");
+        yyjson_mut_obj_add_strcpy(d, res, "message", lim->refusal ? lim->refusal : "Not allowed.");
+        if (ya_jstr(req, "tool_use_id")) yyjson_mut_obj_add_strcpy(d, res, "toolUseID", ya_jstr(req, "tool_use_id"));
+        send_control_response(sess(t), request_id, d, res, NULL);
+        return;
+    }
+    if (request_id && (web || own_tool(t, tool))) {
         yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
         yyjson_mut_val *res = yyjson_mut_obj(d), *in = yyjson_val_mut_copy(d, input);
         yyjson_mut_obj_add_str(d, res, "behavior", "allow");
@@ -776,7 +788,7 @@ static void on_control_response(ya_conv *t, yyjson_val *msg) {
  * ya_cmd_add's: where one comes from is the description's last "(...)": "(user)", "(project)", a plugin's;
  * none a built-in one */
 static void report_commands(ya_conv *t, yyjson_val *list) {
-    if (!yyjson_is_arr(list)) return;
+    if (!yyjson_is_arr(list) || ya_limits_of(t)) return;   /* (one with limits has few of its CLI's: no list for others to choose from) */
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *arr = yyjson_mut_arr(d);
     yb_buf rep = { 0 };   /* J30: those not built in, into the Skills page's table */
@@ -838,9 +850,12 @@ static void on_system(ya_conv *t, yyjson_val *msg) {
         yyjson_val *sv;   /* J42: its MCP servers' status ([{name, status}], checked with 2.1.319) */
         size_t si, smax;
         yyjson_arr_foreach(yyjson_obj_get(msg, "mcp_servers"), si, smax, sv) YA->ev_mcp_status(t, ya_jstr(sv, "name"), ya_jstr(sv, "status"), NULL);
-        if (ya_jstr(msg, "model")) yb_replace(&s->model, ya_jstr(msg, "model"));
+        if (ya_jstr(msg, "model")) {
+            yb_replace(&s->model, ya_jstr(msg, "model"));
+            if (YA->ev_model) YA->ev_model(t, s->model);
+        }
         if (ya_jstr(msg, "permissionMode")) yb_replace(&s->mode, ya_jstr(msg, "permissionMode"));
-        if (!s->have_commands) {   /* its slash commands' names, until the list with descriptions comes */
+        if (!s->have_commands && !ya_limits_of(t)) {   /* its slash commands' names, until the list with descriptions comes */
             yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
             yyjson_mut_val *arr = yyjson_mut_arr(d);
             size_t i, n;
@@ -1111,7 +1126,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     char *err = NULL;
     char **base = a ? YA->agent_argv(a, &err) : NULL;
     if (!base) { YA->ev_turn_ended(t, NULL, err ? err : YB_T("core-unknown-agent")); free(err); return false; }
-    char *argv[36];   /* base 8, fixed 7, resume 3, choices 3, MCP 2, role 2, library 3, skills 4, NULL */
+    char *argv[36];   /* base 8, fixed 7, resume 3, choices 3, MCP 2, role 2, library 3, skills 4, NULL (one with limits: 3 more fixed, none from MCP on) */
     int n = 0;
     for (int i = 0; base[i] && n < 8; i++) argv[n++] = base[i];
     argv[n++] = "--output-format=stream-json";
@@ -1119,10 +1134,17 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     argv[n++] = "--verbose";
     argv[n++] = "--include-partial-messages";
     argv[n++] = "--permission-prompt-tool=stdio";
-    argv[n++] = "--setting-sources=user,project,local";
+    const ya_limits *lim = ya_limits_of(t);
+    if (lim) {   /* (checked with 2.1.319: a tool not listed is not there, not only refused) */
+        argv[n++] = "--setting-sources=";
+        argv[n++] = lim->files && lim->web ? "--tools=Read,Grep,Glob,WebSearch,WebFetch" : lim->web ? "--tools=WebSearch,WebFetch" : lim->files ? "--tools=Read,Grep,Glob" : "--tools=";
+        argv[n++] = "--strict-mcp-config";
+        argv[n++] = "--no-session-persistence";
+        argv[n++] = "--permission-mode=default";
+    } else argv[n++] = "--setting-sources=user,project,local";
     /* full access is in the modes offered: without this the CLI refuses a switch to it once started (checked 2.1.319).
      * It only allows the switch; the session starts in the mode asked. A policy that turns it off still refuses it */
-    argv[n++] = "--allow-dangerously-skip-permissions";
+    if (!lim) argv[n++] = "--allow-dangerously-skip-permissions";
     char *resume = NULL, *at = NULL;
     if ((*YA->c_session(t))) { resume = yb_printf("--resume=%s", (*YA->c_session(t))); argv[n++] = resume; }
     if ((*YA->c_session(t)) && resume_at) { at = yb_printf("--resume-session-at=%s", resume_at); argv[n++] = at; }
@@ -1134,23 +1156,23 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     if (!want_model) want_model = YA->agent_start_model(a, (*YA->c_config_json(t)));   /* a provider: its own model, a resumed session too */
     char *a_mode = want_mode ? yb_printf("--permission-mode=%s", want_mode) : NULL, *a_model = want_model ? yb_printf("--model=%s", want_model) : NULL,
          *a_effort = want_effort ? yb_printf("--effort=%s", want_effort) : NULL;
-    if (a_mode) argv[n++] = a_mode;
+    if (a_mode && !lim) argv[n++] = a_mode;
     if (a_model) argv[n++] = a_model;
     if (a_effort) argv[n++] = a_effort;
     /* ycode's tools (core/mcp/mcp.c): a config file of its own token; the wait may be long (MCP_TOOL_TIMEOUT, ms) */
-    char *mcp = YA->own_tools() ? YA->mcp_claude_config((*YA->c_id(t))) : NULL;
+    char *mcp = !lim && YA->own_tools() ? YA->mcp_claude_config((*YA->c_id(t))) : NULL;
     if (mcp) { argv[n++] = "--mcp-config"; argv[n++] = mcp; }
     /* batch 8 J2: a role's background, from a file (0600; not on the command line: long, and seen in the process
      * list), rebuilt on each start: a resumed session gets the background as it is now */
-    char *role_bg = YA->role_background_file(t);
+    char *role_bg = lim ? NULL : YA->role_background_file(t);
     if (role_bg) { argv[n++] = "--append-system-prompt-file"; argv[n++] = role_bg; }
     bool strict = false;
-    char *lib_mcp = YA->mcp_lib_claude_config(t, &strict);   /* batch 8 J41: ycode's MCP library (its role's whitelist), a file of its own */
+    char *lib_mcp = lim ? NULL : YA->mcp_lib_claude_config(t, &strict);   /* batch 8 J41: ycode's MCP library (its role's whitelist), a file of its own */
     if (lib_mcp) { argv[n++] = "--mcp-config"; argv[n++] = lib_mcp; }
     if (strict) argv[n++] = "--strict-mcp-config";   /* J44: only those (and ycode's own); J43: Claude's own that stay are in the file */
     /* J32, J33: the skills off for this session (this session's settings only: no file of Claude's written), and the
      * role's own skills as a plugin folder (checked with 2.1.319) */
-    char *sk_settings = YA->skills_claude_settings(t), *sk_plugin = YA->skills_claude_plugin(t);
+    char *sk_settings = lim ? NULL : YA->skills_claude_settings(t), *sk_plugin = lim ? NULL : YA->skills_claude_plugin(t);
     if (sk_settings) { argv[n++] = "--settings"; argv[n++] = sk_settings; }
     if (sk_plugin) { argv[n++] = "--plugin-dir"; argv[n++] = sk_plugin; }
     argv[n] = NULL;
