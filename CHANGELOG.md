@@ -2,6 +2,15 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.10.0 (2026-12-25)
+
+- `ya_host.account_ok`: a conversation's stored session goes on under the account it has now though another began it (the
+  person switched it there). `drv/claude.c` then resumes with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`: Claude Code (2.1.341
+  on, let out by degrees) otherwise stops before another account's session. NULL: never.
+- `ya_host.ev_account_stop`: it did stop: the turn ended before it began, the session kept, in the agent's own words. NULL:
+  `ev_turn_ended` with them. Before, that was taken for a lost session, and the whole conversation went to a new one.
+- `drv/claude.c`: a result that comes before a resumed session's `init` does not replace the stored session's id.
+
 ## 0.9.0 (2026-12-23)
 
 - `drv/driver.h`: `ya_host.limits` and `ya_limits`, what a conversation may do at most: one sent to look something up

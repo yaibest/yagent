@@ -92,6 +92,9 @@ typedef struct {
     bool (*quitting)(void);             /* the program is ending: no new sessions */
     const char *(*answer_reason)(void); /* around an answer the program made itself: why it refused (told the agent), NULL none */
     bool (*own_tools)(void);            /* the program's own MCP tools offered to its agents (a setting) */
+    /* its stored session goes on under the account it has now though another one's began it: the person switched it there. An
+     * agent that stops before such a session (Claude Code) is told not to. NULL: never */
+    bool (*account_ok)(const ya_conv *t);
     bool (*own_tool)(const ya_conv *t, const char *name);   /* one of them the program asks the person about itself: the agent's
                                          * own question about calling it is answered with yes. NULL: none is */
     const ya_limits *(*limits)(const ya_conv *t);   /* asked at its start and with each request of its; NULL no limits (as NULL itself) */
@@ -143,6 +146,9 @@ typedef struct {
     void (*catalog_probe_started)(ya_rpc *r);
     void (*catalog_put)(const char *agent, const char *models_json, const char *effort, const char *cli);
     void (*config_keep)(ya_conv *t);
+    /* the turn ended before it began: the stored session is another account's, and account_ok did not say to go on. why: the
+     * agent's own words. NULL: ev_turn_ended with them */
+    void (*ev_account_stop)(ya_conv *t, const char *why);
     void (*ev_background)(ya_conv *t, const char *lines);
     void (*ev_bg_command)(ya_conv *t, const char *id, const char *cmd);
     void (*ev_bg_ended)(ya_conv *t, const char *id, int how);

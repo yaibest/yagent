@@ -577,12 +577,20 @@ static int result_window(yyjson_val *usage, const char *model) {
     return mine ? mine : largest;
 }
 
+/* Claude Code (2.1.341 on, let out by degrees) does not go on with a session that another account began, unless told to:
+ * by CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG or a flag its own words name. (The variable: an older one ends at a flag it does not know) */
+static bool account_stop(ya_conv *t, const char *said) {
+    if (!said || !strstr(said, "--allow-account-switch")) return false;
+    if (YA->ev_account_stop) YA->ev_account_stop(t, said); else YA->ev_turn_ended(t, NULL, said);
+    return true;
+}
+
 static void on_result(ya_conv *t, yyjson_val *msg) {
     cl_sess *s = sess(t);
     bool ours = s->in_turn || (*YA->c_status(t)) == YA_TH_RUNNING || (*YA->c_status(t)) == YA_TH_STARTING;   /* G11: a result with no turn running ends none */
     s->in_turn = false;
     const char *sid = ya_jstr(msg, "session_id");
-    if (sid) YA->ev_session(t, sid);
+    if (sid && !(s->resumed && !s->inited)) YA->ev_session(t, sid);   /* (ended before it opened the stored one: that one stays) */
     if (s->last_assistant_uuid) YA->ev_resume_point(t, s->last_assistant_uuid);
     int used = s->context;
     int window = result_window(yyjson_obj_get(msg, "modelUsage"), s->model);
@@ -631,7 +639,7 @@ static void on_result(ya_conv *t, yyjson_val *msg) {
             char *why = yb_t("core-turn-ended-no-reason", diag.p, NULL);
             YA->ev_turn_ended(t, NULL, why);
             free(why);
-        } else { char *et = yb_buf_take(&e); YA->ev_turn_ended(t, NULL, *et ? et : subtype); free(et); }
+        } else { char *et = yb_buf_take(&e); if (!account_stop(t, et)) YA->ev_turn_ended(t, NULL, *et ? et : subtype); free(et); }
         yb_buf_free(&e);
         yb_buf_free(&diag);
     } else {
@@ -1024,6 +1032,7 @@ static void on_agent_exit(ya_rpc *r, int64_t status, const char *tail, void *u) 
     ya_files *files = s->first_files;
     s->first_files = NULL;
     free_sess(s);
+    if (!YA->quitting() && busy && lost && account_stop(t, tail)) { ya_files_free(files); return; }   /* the session is there: the person decides */
     if (!YA->quitting() && busy && lost) {   /* the same message to a new session, with the conversation so far */
         char *text = YA->session_lost(t, YB_T("core-claude-resume-failed"));
         drv_prompt(t, text, files);
@@ -1178,7 +1187,10 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     argv[n] = NULL;
     char entry[96];
     yb_snprintf(entry, sizeof entry, "CLAUDE_CODE_ENTRYPOINT=%s", YB_APP.id);
-    char *extra[] = { entry, "CLAUDE_CODE_SDK_READS_SESSION_STATE=1", mcp ? "MCP_TOOL_TIMEOUT=3700000" : NULL, NULL };
+    char *extra[5] = { entry, "CLAUDE_CODE_SDK_READS_SESSION_STATE=1" };
+    int nx = 2;
+    if (mcp) extra[nx++] = "MCP_TOOL_TIMEOUT=3700000";
+    if (resume && YA->account_ok && YA->account_ok(t)) extra[nx++] = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1";   /* (account_stop) */
     char **env = YA->agent_env(a, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
     cl_sess *s = calloc(1, sizeof *s);
     (*YA->c_drv(t)) = s;
