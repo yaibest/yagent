@@ -2,6 +2,11 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.10.1 (2026-12-25)
+
+- `rpc/acp.c`: a child without `on_message` (one that prints text: a CLI's login) is not read as JSON lines. Each line of it
+  was put in the log as not JSON, a sign-in page's address and an account's email with it.
+
 ## 0.10.0 (2026-12-25)
 
 - `ya_host.account_ok`: a conversation's stored session goes on under the account it has now though another began it (the

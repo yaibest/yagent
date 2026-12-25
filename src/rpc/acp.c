@@ -223,7 +223,8 @@ static void on_stdout(uv_stream_t *s, ssize_t nread, const uv_buf_t *buf) {
     ya_rpc *r = s->data;
     if (nread > 0) {
         if (r->h.on_raw) r->h.on_raw(r, buf->base, (size_t)nread, r->u);
-        if (!ya_jsonl_feed(&r->lines, buf->base, (size_t)nread)) ya_rpc_kill(r);
+        if (!r->h.on_message) {}   /* a child that prints text (a login): nothing of it read as JSON, none of it in the log */
+        else if (!ya_jsonl_feed(&r->lines, buf->base, (size_t)nread)) ya_rpc_kill(r);
         else hold_if_behind(r);
     } else if (nread < 0) {
         uv_read_stop(s);
