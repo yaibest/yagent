@@ -136,7 +136,7 @@ typedef struct {
     /* the argument its CLI starts with to ask for nothing (agy's --dangerously-skip-permissions), for an agent whose session
      * has no such mode: the ACP driver offers it as one ("full-access"). NULL: none */
     const char * (*agent_full_arg)(const ya_agent *a);
-    char ** (*agent_env)(const ya_agent *a, char **extra, char **err);
+    char ** (*agent_env)(const ya_agent *a, const ya_conv *t, char **extra, char **err);   /* t: the conversation it starts for; NULL none (its models are asked) */
     const ya_agent * (*agent_find)(const char *id);
     void (*agent_gone)(ya_conv *t);
     char * (*agent_start_model)(const ya_agent *a, const char *config_json);

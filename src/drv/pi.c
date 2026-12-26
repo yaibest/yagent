@@ -767,7 +767,7 @@ static bool start(ya_conv *t) {
     if (bg && *bg) argv_add(&argv, &n, "--append-system-prompt", bg);
     free(bg);
     if ((*YA->c_resume_at(t))) s->fork_at = yb_strdup((*YA->c_resume_at(t)));   /* G8: a rollback made while it was not running */
-    char **env = YA->agent_env(a, NULL, &err);
+    char **env = YA->agent_env(a, t, NULL, &err);
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;
     yb_env_free_list(env);
     YA->argv_free(argv);

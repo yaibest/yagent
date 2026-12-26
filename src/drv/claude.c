@@ -1115,7 +1115,7 @@ bool ya_claude_probe(const ya_agent *a) {
     yb_snprintf(entry, sizeof entry, "CLAUDE_CODE_ENTRYPOINT=%s", YB_APP.id);
     yb_snprintf(probe_run, sizeof probe_run, "%sPROBE_RUN=1", YB_APP.env);
     char *extra[] = { entry, probe_run, NULL };
-    char **env = YA->agent_env(a, extra, &err);
+    char **env = YA->agent_env(a, NULL, extra, &err);
     cl_probe *p = calloc(1, sizeof *p);
     if (!p) abort();
     p->agent = yb_strdup((*YA->a_id(a)));
@@ -1191,7 +1191,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     int nx = 2;
     if (mcp) extra[nx++] = "MCP_TOOL_TIMEOUT=3700000";
     if (resume && YA->account_ok && YA->account_ok(t)) extra[nx++] = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1";   /* (account_stop) */
-    char **env = YA->agent_env(a, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
+    char **env = YA->agent_env(a, t, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
     cl_sess *s = calloc(1, sizeof *s);
     (*YA->c_drv(t)) = s;
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;

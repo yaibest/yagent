@@ -1277,7 +1277,7 @@ bool ya_codex_probe(const ya_agent *a) {
     char probe_run[96];   /* (its variables' prefix: YB_APP) */
     yb_snprintf(probe_run, sizeof probe_run, "%sPROBE_RUN=1", YB_APP.env);
     char *extra[] = { probe_run, NULL };
-    char **env = YA->agent_env(a, extra, &err);
+    char **env = YA->agent_env(a, NULL, extra, &err);
     cx_probe *p = calloc(1, sizeof *p);
     if (!p) abort();
     p->agent = yb_strdup((*YA->a_id(a)));
@@ -1347,7 +1347,7 @@ static bool start(ya_conv *t) {
         argv[n] = NULL;
     }
     char *extra[] = { tok_env, NULL };
-    char **env = YA->agent_env(a, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
+    char **env = YA->agent_env(a, t, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;
     yb_env_free_list(env);
     free(url);

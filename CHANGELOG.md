@@ -2,6 +2,11 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.11.0 (2026-12-27)
+
+- `ya_host.agent_env` is told the conversation its agent starts for (NULL: none, its models are asked), so that a program
+  can give one conversation variables that another does not have. A host that has none to give takes the argument and leaves it.
+
 ## 0.10.2 (2026-12-27)
 
 - `drv/acp.c`: an agent that says it can neither resume nor load a session is given a new one through `ya_host.session_lost`,
