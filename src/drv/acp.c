@@ -294,6 +294,13 @@ static void send_held(ya_conv *t) {
     ya_files_free(f);
 }
 
+/* the stored session cannot be gone on with: a new one is opened next, told the conversation so far with the message that waits (G3) */
+static void session_gone(ya_conv *t) {
+    acp_sess *s = sess(t);
+    char *text = YA->session_lost(t, YB_T("core-session-reopen-failed"));
+    if (s->pending) { free(s->pending); s->pending = text; } else free(text);   /* no message waiting: nothing to send */
+}
+
 static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
     acp_sess *s = sess(t);
     yyjson_val *result = yyjson_obj_get(msg, "result");
@@ -321,17 +328,13 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
         free(s->auth);
         s->auth = ab.len ? yb_buf_take(&ab) : NULL;
         yb_buf_free(&ab);
+        if ((*YA->c_session(t)) && !s->can_resume && !s->can_load) session_gone(t);   /* it says it goes back to none: as one it does not find */
         open_session(t);
     } else if (id == s->session_req) {
         s->session_req = 0;
         s->replaying = false;
         if (error) {
-            if ((*YA->c_session(t))) {   /* the stored session is gone: a new one, told the conversation so far (G3) */
-                char *text = YA->session_lost(t, YB_T("core-session-reopen-failed"));
-                if (s->pending) { free(s->pending); s->pending = text; } else free(text);   /* no message waiting: nothing to send */
-                open_session(t);
-                return;
-            }
+            if ((*YA->c_session(t))) { session_gone(t); open_session(t); return; }
             /* G6: the agent ends with it (its next message starts it again, not waiting for a session that never comes);
              * one that wants a login first says how */
             int64_t code = yyjson_get_sint(yyjson_obj_get(error, "code"));

@@ -2,6 +2,12 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.10.2 (2026-12-27)
+
+- `drv/acp.c`: an agent that says it can neither resume nor load a session is given a new one through `ya_host.session_lost`,
+  the conversation so far with it, as one that does not find its session. Before, it began a new one without a word, and
+  knew nothing of what had been said.
+
 ## 0.10.1 (2026-12-25)
 
 - `rpc/acp.c`: a child without `on_message` (one that prints text: a CLI's login) is not read as JSON lines. Each line of it
