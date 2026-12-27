@@ -1172,7 +1172,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     char *mcp = !lim && YA->own_tools() ? YA->mcp_claude_config((*YA->c_id(t))) : NULL;
     if (mcp) { argv[n++] = "--mcp-config"; argv[n++] = mcp; }
     /* batch 8 J2: a role's background, from a file (0600; not on the command line: long, and seen in the process
-     * list), rebuilt on each start: a resumed session gets the background as it is now */
+     * list), rebuilt on each start. A resumed session keeps the one it began with, and has this one once it is compacted (driver.h, instructs) */
     char *role_bg = lim ? NULL : YA->role_background_file(t);
     if (role_bg) { argv[n++] = "--append-system-prompt-file"; argv[n++] = role_bg; }
     bool strict = false;

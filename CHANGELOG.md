@@ -2,6 +2,14 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.12.0 (2026-12-28)
+
+- `ya_driver.instructs` and `ya_host.instructed`: what a conversation's instructions are now that its session was not told. A session
+  that is gone on with keeps those it began with, whatever a later start gives (Claude Code from 2.1.267 on, Codex 0.178), until it is
+  compacted. `drv/codex.c` asks before each turn and puts them into the thread as the developer's words (`thread/inject_items`); an
+  older Codex, without that request, gets them in front of the message. The other drivers do not ask (`instructs` false): the program
+  says it in front of a message. NULL: never asked, as before.
+
 ## 0.11.0 (2026-12-27)
 
 - `ya_host.agent_env` is told the conversation its agent starts for (NULL: none, its models are asked), so that a program
