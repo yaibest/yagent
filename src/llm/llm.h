@@ -56,7 +56,8 @@ typedef struct {
     bool max_completion_tokens;        /* OpenAI's newer models: not max_tokens */
     bool no_stream_options;            /* refuses stream_options (learned from a 400, kept by the runner) */
     int think_off;                     /* how reasoning is turned off: 0 not at all (dropped when it comes), 1 reasoning_effort, 2 thinking:{type:disabled}, 3 enable_thinking:false */
-    char effort[16];                   /* think_off 1: the value ("minimal", "low", "none") */
+    char effort[16];                   /* think_off 1: the value ("none", "minimal", "low": the lowest the model takes) */
+    int claude_off;                    /* Messages, how a Claude is kept from thinking: 0 nothing sent (it thinks only when asked; no Claude), 1 thinking:{type:disabled}, 2 {type:between_tools}, 3 it cannot be: output_config:{effort:low} */
     bool x_api_key;                    /* Messages: x-api-key, not a Bearer token (Anthropic's own API) */
 } ya_llm_quirks;
 

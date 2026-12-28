@@ -1,6 +1,7 @@
 /* The model API codecs (core/llm, api-client.md AP12): any bytes as a stream of server-sent events of one protocol
- * (the first byte chooses it, the second the piece size), and the same bytes as a whole answer. The events stay
- * within their bounds: nothing after DONE or ERROR, tool calls' places in range, pointers inside what was read. */
+ * (the first byte chooses it, the second the piece size), and the same bytes as a whole answer, and as a model's name
+ * (a server's list gives them). The events stay within their bounds: nothing after DONE or ERROR, tool calls' places in
+ * range, pointers inside what was read. */
 #include "llm/llm.h"
 #include "text/sse.h"
 #include <stdint.h>
@@ -46,5 +47,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     ya_llm_dec_whole(&w, (const char *)data + 2, size - 2, on_ev, &s2);
     ya_llm_dec_free(&w);
     free(ya_llm_error_text((const char *)data + 2, size - 2));
+    char name[200];
+    size_t nn = size - 2 < sizeof name - 1 ? size - 2 : sizeof name - 1;
+    memcpy(name, data + 2, nn);
+    name[nn] = 0;
+    ya_llm_quirks q;
+    ya_llm_quirks_for("https://api.openai.com/v1", name, &q);
+    if ((q.think_off == 1) != (q.effort[0] != 0) || q.claude_off < 0 || q.claude_off > 3) abort();
     return 0;
 }

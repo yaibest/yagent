@@ -6,7 +6,6 @@
 #include <string.h>
 
 char *ya_llm_messages_body(const ya_llm_req *r, const ya_llm_quirks *q, size_t *n) {
-    (void)q;
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *o = yyjson_mut_obj(d), *msgs = yyjson_mut_arr(d);
     yyjson_mut_obj_add_str(d, o, "model", r->model ? r->model : "");
@@ -61,7 +60,12 @@ char *ya_llm_messages_body(const ya_llm_req *r, const ya_llm_quirks *q, size_t *
     }
     yyjson_mut_obj_add_bool(d, o, "stream", true);
     if (r->temperature >= 0) yyjson_mut_obj_add_real(d, o, "temperature", r->temperature);
-    /* (reasoning off: no "thinking" asked for is off) */
+    if (r->think == YA_LLM_THINK_OFF && q->claude_off) {   /* (0: nothing asked for is off) */
+        yyjson_mut_val *t = yyjson_mut_obj(d);
+        if (q->claude_off == 3) yyjson_mut_obj_add_str(d, t, "effort", "low");
+        else yyjson_mut_obj_add_str(d, t, "type", q->claude_off == 1 ? "disabled" : "between_tools");
+        yyjson_mut_obj_add_val(d, o, q->claude_off == 3 ? "output_config" : "thinking", t);
+    }
     yyjson_mut_doc_set_root(d, o);
     char *out = yyjson_mut_write(d, 0, n);
     yyjson_mut_doc_free(d);

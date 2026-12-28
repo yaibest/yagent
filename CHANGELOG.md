@@ -2,6 +2,16 @@
 
 0.x: a minor version may change the interface; every such change is listed here.
 
+## 0.10.3 (2026-12-28)
+
+- `llm/llm_quirks.c`: thinking turned off (`YA_LLM_THINK_OFF`) is said as each model takes it, by its name, not as one word for a host.
+  - OpenAI's own API: the model's lowest `reasoning_effort`: `none`, `minimal` (gpt-5, its mini and nano) or `low`; none sent to the
+    pro and the chat models, nor to one that does not reason. It was `minimal` for all, which every model after gpt-5 refuses (400).
+  - A Claude in Messages, wherever it is served: Opus 5, Sonnet 5 and Haiku 5.5 `thinking: {type: disabled}`, Sonnet 5.5
+    `{type: between_tools}`, the others from 5 on, which cannot be told not to think, `output_config: {effort: low}`; 4.8 and older
+    nothing, as before. Nothing was sent to any: those from 5 on thought, and what they thought was taken out of `max_tokens`.
+  - One not known yet gets what all of its kind take (`low`). `ya_llm_quirks.claude_off` is new; other makers' models are asked as before.
+
 ## 0.10.1 (2026-12-25)
 
 - `rpc/acp.c`: a child without `on_message` (one that prints text: a CLI's login) is not read as JSON lines. Each line of it

@@ -68,7 +68,68 @@ static void sample(int api, const char *name, const char *want) {
     }
 }
 
+/* thinking turned off, as each model takes it: a table of a model's name and what the body has for it ("": nothing) */
+typedef struct { const char *model, *says; } off_row;
+
+static void think_off(int api, const char *url, const off_row *rows, size_t n) {
+    static const char *const SAYS[] = { "reasoning_effort", "\"thinking\"", "output_config", "enable_thinking" };
+    ya_llm_msg m[] = { { "user", "hi" } };
+    for (size_t i = 0; i < n; i++)
+        for (int think = YA_LLM_THINK_DEFAULT; think <= YA_LLM_THINK_OFF; think++) {
+            ya_llm_req r = { .api = api, .model = rows[i].model, .msgs = m, .nmsgs = 1, .max_tokens = 100, .think = think, .temperature = -1 };
+            ya_llm_quirks q;
+            ya_llm_quirks_for(url, rows[i].model, &q);
+            size_t nb;
+            char *b = api == YA_LLM_CHAT ? ya_llm_chat_body(&r, &q, &nb) : ya_llm_messages_body(&r, &q, &nb);
+            const char *want = think == YA_LLM_THINK_OFF ? rows[i].says : "";
+            int said = 0;
+            for (size_t k = 0; k < sizeof SAYS / sizeof SAYS[0]; k++) said += strstr(b, SAYS[k]) != NULL;
+            bool ok = *want ? said == 1 && strstr(b, want) : !said;
+            if (!ok) printf("  llm think off, %s: want %s\n    got %s\n", rows[i].model, *want ? want : "nothing", b);
+            CHECK(ok);
+            free(b);
+        }
+}
+
+static void test_think_off(void) {
+#define EFFORT(x) "\"reasoning_effort\":\"" x "\""
+    static const off_row OPENAI[] = {
+        { "gpt-5", EFFORT("minimal") }, { "gpt-5-2025-08-07", EFFORT("minimal") }, { "gpt-5-mini", EFFORT("minimal") }, { "gpt-5-nano", EFFORT("minimal") },
+        { "gpt-5.1", EFFORT("none") }, { "gpt-5.4-mini", EFFORT("none") }, { "gpt-5.5", EFFORT("none") }, { "gpt-5.6-terra", EFFORT("none") },
+        { "gpt-6-luna", EFFORT("none") }, { "gpt-6-sol", EFFORT("none") }, { "gpt-6.1-terra", EFFORT("none") },
+        { "gpt-6-astra", EFFORT("low") }, { "gpt-6.1-sol", EFFORT("low") }, { "gpt-6.2-sol", EFFORT("low") }, { "gpt-6.3-astra", EFFORT("low") },
+        { "gpt-5.6-cyber", EFFORT("low") }, { "o3", EFFORT("low") }, { "o4-mini", EFFORT("low") },
+        { "gpt-7-nova", EFFORT("low") }, { "gpt-12", EFFORT("low") },   /* not known yet */
+        { "gpt-5-pro", "" }, { "gpt-5.5-pro", "" }, { "gpt-5-chat-latest", "" },
+        { "gpt-4o-mini", "" }, { "gpt-4.1", "" }, { "gpt-3.5-turbo", "" }, { "ft:gpt-4o-mini-2024-07-18:me::x", "" }, { "gpt-99999999999999999999", "" }, { "", "" },
+    };
+#undef EFFORT
+    think_off(YA_LLM_CHAT, "https://api.openai.com/v1", OPENAI, sizeof OPENAI / sizeof OPENAI[0]);
+#define OFF "\"thinking\":{\"type\":\"disabled\"}"
+#define BETWEEN "\"thinking\":{\"type\":\"between_tools\"}"
+#define LOW "\"output_config\":{\"effort\":\"low\"}"
+    static const off_row CLAUDE[] = {
+        { "claude-opus-5", OFF }, { "claude-sonnet-5", OFF }, { "claude-sonnet-5-20260629", OFF }, { "claude-haiku-5-5", OFF },
+        { "claude-sonnet-5-5", BETWEEN },
+        { "claude-opus-5-5", LOW }, { "claude-opus-5-6", LOW }, { "claude-sonnet-5-6", LOW }, { "claude-fable-5", LOW }, { "claude-fable-5-2", LOW },
+        { "claude-mythos-5-1", LOW }, { "claude-mythos-preview", LOW },
+        { "claude-haiku-6", LOW }, { "claude-opus-12-1", LOW },   /* not known yet */
+        { "claude-haiku-4-5-20251001", "" }, { "claude-opus-4-8", "" }, { "claude-sonnet-4-20250514", "" }, { "claude-3-5-sonnet-20241022", "" },
+        { "claude-2.1", "" }, { "claude-opus-latest", "" }, { "claude-", "" },
+        { "us.anthropic.claude-opus-5-5-v1:0", LOW }, { "claude-opus-5@20260724", OFF }, { "anthropic/claude-sonnet-5.5", BETWEEN },   /* a cloud's, a relay's */
+        { "MiniMax-M3", "" }, { "glm-5", "" }, { "kimi-k3", "" },
+    };
+#undef OFF
+#undef BETWEEN
+#undef LOW
+    think_off(YA_LLM_MESSAGES, "https://api.anthropic.com", CLAUDE, sizeof CLAUDE / sizeof CLAUDE[0]);
+    think_off(YA_LLM_MESSAGES, "https://relay.example/v1", CLAUDE, sizeof CLAUDE / sizeof CLAUDE[0]);
+    static const off_row OTHERS[] = { { "MiniMax-M3", "" }, { "glm-5", "" } };
+    think_off(YA_LLM_MESSAGES, "https://open.bigmodel.cn/api/anthropic", OTHERS, 2);   /* (its Chat has a switch: not taken for one of Messages) */
+}
+
 void test_llm(void) {
+    test_think_off();
     sample(YA_LLM_CHAT, "chat-openai.sse", "T(你好) T(, world) U(12,4,8,0,0) D0 ");
     sample(YA_LLM_CHAT, "chat-deepseek.sse", "R(think ) R(more) T(answer) U(5,9,3,0,6) D1 ");
     sample(YA_LLM_CHAT, "chat-tools.sse", "S0(call_1,read) A0({\"path\":) A0(\"a.c\"}) S1(call_2,ls) A1({}) E0 E1 D2 ");
