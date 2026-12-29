@@ -72,6 +72,11 @@ typedef struct ya_driver {
     /* tells the agent the conversation's new name; false when it cannot now (the program then calls rename_flush once
      * the session is ready). NULL: the agent has no names */
     bool (*rename)(ya_conv *t, const char *title);
+    /* A session that is gone on with has the instructions it began with, whatever this start gives (ya_host.session_instructions,
+     * role_background_file), and those of the process it runs in once it is compacted (Claude Code from 2.1.267 on, Codex 0.178;
+     * pi takes them at once; an ACP agent has none). What is otherwise since is the program's to say. true: it says it to
+     * ya_host.instructed, and it goes among the agent's instructions. false: in front of the next message */
+    bool instructs;
 } ya_driver;
 
 /* what a conversation may do at most (ya_host.limits): one sent to look something up for another conversation. It reads and
@@ -136,7 +141,7 @@ typedef struct {
     /* the argument its CLI starts with to ask for nothing (agy's --dangerously-skip-permissions), for an agent whose session
      * has no such mode: the ACP driver offers it as one ("full-access"). NULL: none */
     const char * (*agent_full_arg)(const ya_agent *a);
-    char ** (*agent_env)(const ya_agent *a, char **extra, char **err);
+    char ** (*agent_env)(const ya_agent *a, const ya_conv *t, char **extra, char **err);   /* t: the conversation it starts for; NULL none (its models are asked) */
     const ya_agent * (*agent_find)(const char *id);
     void (*agent_gone)(ya_conv *t);
     char * (*agent_start_model)(const ya_agent *a, const char *config_json);
@@ -195,6 +200,9 @@ typedef struct {
     int (*meta_window)(const ya_agent *a, const char *model);
     void (*permission_settled)(ya_conv *t);
     yyjson_doc * (*question_answers)(const ya_item *it, const char *option);
+    /* asked by a driver that instructs, before each turn it begins: what the conversation's instructions are now that its session was
+     * not told, in words of their own; given once. NULL nothing (the function NULL: never). malloc'd */
+    char * (*instructed)(ya_conv *t);
     void (*rename_flush)(ya_conv *t);
     char * (*role_background_file)(ya_conv *t);
     bool (*role_mcp_listed)(const ya_conv *t, const char *server);

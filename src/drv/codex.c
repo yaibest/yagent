@@ -27,8 +27,10 @@ typedef struct {
     int64_t init_id, thread_req, turn_req, models_req, revert_req;
     int64_t own_req;          /* J44: mcpServerStatus/list asked before the thread opens (a role with only its own servers) */
     char *own_off;            /* the CLI's own servers turned off for this thread, \x1f between (a plugin's: its name, \x1e, the plugin's id) */
-    char *pending;            /* prompt waiting for the thread */
+    char *pending;            /* prompt waiting for the thread, or for told */
     ya_files *pending_files;
+    int64_t told_req;         /* thread/inject_items on its way: what its instructions are now that they were not (told) */
+    char *told;
     char *turn_id;            /* the running turn */
     char *mode, *model;
     const ya_limits *lim;     /* what it may do at most (its sandbox read-only, never asking), NULL none: as it began */
@@ -330,6 +332,40 @@ static void send_turn(ya_conv *t, const char *text, const ya_files *files) {
     YA->ev_turn_started(t);
 }
 
+static void send_pending(ya_conv *t) {   /* the message that waited: its turn */
+    cx_sess *s = sess(t);
+    char *text = s->pending;
+    ya_files *files = s->pending_files;
+    s->pending = NULL;
+    s->pending_files = NULL;
+    send_turn(t, text, files);
+    free(text);
+    ya_files_free(files);
+}
+
+/* What its instructions are now that they were not when the thread began goes into it as those did, as the developer's words. In a message of
+ * the user's they do not outrank the old ones: asked again what it had answered by those, gpt-6-luna did so once more in 20 conversations of
+ * 20, and by the new ones in 6 of 6 told like this (0.178, low effort, 2026-12-27; in brackets and with who says it, "[From ...: ]": in 1 of
+ * 10). true: the turn waits for the answer */
+static bool tell_first(ya_conv *t) {
+    cx_sess *s = sess(t);
+    char *told = YA->instructed ? YA->instructed(t) : NULL;
+    if (!told) return false;
+    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *p = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_strcpy(d, p, "threadId", (*YA->c_session(t)));
+    yyjson_mut_val *item = yyjson_mut_arr_add_obj(d, yyjson_mut_obj_add_arr(d, p, "items"));
+    yyjson_mut_obj_add_str(d, item, "type", "message");
+    yyjson_mut_obj_add_str(d, item, "role", "developer");
+    yyjson_mut_val *part = yyjson_mut_arr_add_obj(d, yyjson_mut_obj_add_arr(d, item, "content"));
+    yyjson_mut_obj_add_str(d, part, "type", "input_text");
+    yyjson_mut_obj_add_strcpy(d, part, "text", told);
+    free(s->told);
+    s->told = told;
+    s->told_req = ya_rpc_request_by(s->rpc, "thread/inject_items", d, p, 30);
+    return true;
+}
+
 static void send_revert(ya_conv *t, const char *before_turn) {
     cx_sess *s = sess(t);
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
@@ -376,7 +412,7 @@ static void open_thread(ya_conv *t) {
      * provider's API may not have (the answer's model would then be taken for the one to use) */
     if (s->model) yyjson_mut_obj_add_strcpy(d, p, "model", s->model);
     if (s->lim) yyjson_mut_obj_add_bool(d, p, "ephemeral", true);   /* no session file (checked with 0.172's app-server) */
-    char *bg = s->lim ? NULL : YA->session_instructions(t);   /* batch 8 J2: a role's background (a bot's memory with it), again on a resume (it may have changed) */
+    char *bg = s->lim ? NULL : YA->session_instructions(t);   /* batch 8 J2: a role's background (a bot's memory with it). On a resume it holds from the next compaction on (driver.h, instructs) */
     if (bg) yyjson_mut_obj_add_strcpy(d, p, "developerInstructions", bg);
     free(bg);
     /* batch 8: the thread's own config (checked with 0.172: this thread only, config.toml untouched): ycode's MCP library
@@ -1069,17 +1105,18 @@ static void on_response(ya_conv *t, int64_t id, yyjson_val *msg) {
             send_revert(t, before);
             free(before);
         }
-        if (s->pending) {
-            char *p = s->pending;
-            ya_files *f = s->pending_files;
-            s->pending = NULL;
-            s->pending_files = NULL;
-            send_turn(t, p, f);
-            free(p);
-            ya_files_free(f);
-        } else {
-            YA->ev_ready(t);
+        if (!s->pending) YA->ev_ready(t);
+        else if (!tell_first(t)) send_pending(t);
+    } else if (id == s->told_req) {
+        s->told_req = 0;
+        if (error && s->pending) {   /* (an older one, without that request: in front of the message) */
+            char *with = yb_printf("[From %s: %s]\n\n%s", YB_APP.id, s->told, s->pending);
+            free(s->pending);
+            s->pending = with;
         }
+        free(s->told);
+        s->told = NULL;
+        if (s->pending) send_pending(t);   /* (else it was stopped meanwhile) */
     } else if (id == s->turn_req) {
         s->turn_req = 0;
         if (error) { s->cancel_wanted = false; YA->ev_turn_ended(t, NULL, emsg ? emsg : YB_T("core-codex-turn-failed")); }
@@ -1186,7 +1223,7 @@ static void on_message(ya_rpc *r, yyjson_val *msg, void *u) {
 }
 
 static void free_sess(cx_sess *s) {
-    free(s->pending);
+    free(s->pending); free(s->told);
     ya_files_free(s->pending_files); free(s->turn_id); free(s->mode); free(s->model); free(s->effort); free(s->tier); free(s->effort_now); free(s->tier_now); free(s->models_json); free(s->own_off);
     for (int i = 0; i < s->nrun; i++) { free(s->run[i].id); free(s->run[i].what); }
     for (int i = 0; i < s->nsubs; i++) { free(s->subs[i].thread); free(s->subs[i].row); }
@@ -1277,7 +1314,7 @@ bool ya_codex_probe(const ya_agent *a) {
     char probe_run[96];   /* (its variables' prefix: YB_APP) */
     yb_snprintf(probe_run, sizeof probe_run, "%sPROBE_RUN=1", YB_APP.env);
     char *extra[] = { probe_run, NULL };
-    char **env = YA->agent_env(a, extra, &err);
+    char **env = YA->agent_env(a, NULL, extra, &err);
     cx_probe *p = calloc(1, sizeof *p);
     if (!p) abort();
     p->agent = yb_strdup((*YA->a_id(a)));
@@ -1347,7 +1384,7 @@ static bool start(ya_conv *t) {
         argv[n] = NULL;
     }
     char *extra[] = { tok_env, NULL };
-    char **env = YA->agent_env(a, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
+    char **env = YA->agent_env(a, t, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;
     yb_env_free_list(env);
     free(url);
@@ -1380,11 +1417,12 @@ static bool start(ya_conv *t) {
 /* ---- the driver interface ---- */
 
 static void drv_prompt(ya_conv *t, const char *text, const ya_files *files) {
-    if ((*YA->c_drv(t)) && sess(t)->phase == PH_READY) { send_turn(t, text, files); return; }
     if (!(*YA->c_drv(t)) && !start(t)) return;
-    yb_replace(&sess(t)->pending, text);
-    ya_files_free(sess(t)->pending_files);
-    sess(t)->pending_files = ya_files_copy(files);
+    cx_sess *s = sess(t);
+    yb_replace(&s->pending, text);
+    ya_files_free(s->pending_files);
+    s->pending_files = ya_files_copy(files);
+    if (s->phase == PH_READY && !tell_first(t)) send_pending(t);
 }
 
 static void drv_cancel(ya_conv *t) {
@@ -1392,7 +1430,7 @@ static void drv_cancel(ya_conv *t) {
     if (!s) return;
     if (!s->turn_id) {   /* G2: only a turn on its way may be stopped later; none, nothing to stop */
         if (s->turn_req) s->cancel_wanted = true;   /* turn/start sent, no id yet: an interrupt now would be lost */
-        else if (s->pending) {   /* the session still starting: the message is not sent at all */
+        else if (s->pending) {   /* the session still starting, or told of its instructions: the message is not sent at all */
             free(s->pending);
             s->pending = NULL;
             ya_files_free(s->pending_files);
@@ -1559,5 +1597,5 @@ static bool drv_rename(ya_conv *t, const char *title) {
 
 const ya_driver YA_DRIVER_CODEX = {
     "codex", drv_prompt, drv_cancel, drv_answer, drv_set_config, drv_shutdown, drv_can_rollback, drv_rollback, drv_steer, drv_bg_stop,
-    drv_rename,
+    drv_rename, true,
 };

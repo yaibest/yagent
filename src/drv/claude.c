@@ -1115,7 +1115,7 @@ bool ya_claude_probe(const ya_agent *a) {
     yb_snprintf(entry, sizeof entry, "CLAUDE_CODE_ENTRYPOINT=%s", YB_APP.id);
     yb_snprintf(probe_run, sizeof probe_run, "%sPROBE_RUN=1", YB_APP.env);
     char *extra[] = { entry, probe_run, NULL };
-    char **env = YA->agent_env(a, extra, &err);
+    char **env = YA->agent_env(a, NULL, extra, &err);
     cl_probe *p = calloc(1, sizeof *p);
     if (!p) abort();
     p->agent = yb_strdup((*YA->a_id(a)));
@@ -1172,7 +1172,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     char *mcp = !lim && YA->own_tools() ? YA->mcp_claude_config((*YA->c_id(t))) : NULL;
     if (mcp) { argv[n++] = "--mcp-config"; argv[n++] = mcp; }
     /* batch 8 J2: a role's background, from a file (0600; not on the command line: long, and seen in the process
-     * list), rebuilt on each start: a resumed session gets the background as it is now */
+     * list), rebuilt on each start. A resumed session keeps the one it began with, and has this one once it is compacted (driver.h, instructs) */
     char *role_bg = lim ? NULL : YA->role_background_file(t);
     if (role_bg) { argv[n++] = "--append-system-prompt-file"; argv[n++] = role_bg; }
     bool strict = false;
@@ -1191,7 +1191,7 @@ static bool start(ya_conv *t, const char *resume_at, bool fork) {
     int nx = 2;
     if (mcp) extra[nx++] = "MCP_TOOL_TIMEOUT=3700000";
     if (resume && YA->account_ok && YA->account_ok(t)) extra[nx++] = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1";   /* (account_stop) */
-    char **env = YA->agent_env(a, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
+    char **env = YA->agent_env(a, t, extra, &err);   /* a profile's home and variables; NULL: one it uses is not set (err) */
     cl_sess *s = calloc(1, sizeof *s);
     (*YA->c_drv(t)) = s;
     s->rpc = env ? ya_rpc_spawn(YA->loop, argv, YA->thread_cwd(t), env, &RPC, t, &err) : NULL;
